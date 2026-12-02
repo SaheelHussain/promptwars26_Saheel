@@ -71,6 +71,34 @@ Instead of guessing from abstract descriptions, students tackle the exact same p
    npm start
    ```
 
+### Deploy to Google Cloud Run
+
+The included `Dockerfile` builds the Vite frontend and runs the Express server on Cloud Run's `PORT`.
+
+#### Publish through Google AI Studio
+
+1. Open [AI Studio Build mode](https://aistudio.google.com/apps).
+2. Select **Add files (+) → Import from GitHub** and import `SaheelHussain/promtwars26_Saheel` from the `main` branch.
+3. In the app's **Settings → Secrets**, ensure `GEMINI_API_KEY` is configured.
+4. Select **Publish**, choose an eligible Starter Tier or Google Cloud project, then publish the app. AI Studio provides the public URL when deployment completes.
+
+AI Studio may require Google Cloud billing for a paid project. Starter Tier availability and limits depend on account eligibility.
+
+#### Deploy directly with the Google Cloud CLI
+
+1. Install and authenticate the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install), then select your Google Cloud project:
+   ```bash
+   gcloud auth login
+   gcloud config set project YOUR_PROJECT_ID
+   ```
+2. Deploy from the project root (replace the region if needed):
+   ```bash
+   gcloud run deploy fork-career-os --source . --region asia-south1 --allow-unauthenticated
+   ```
+3. In the Cloud Run service's **Security** or **Variables & Secrets** settings, add `GEMINI_API_KEY` as a Secret Manager secret to enable Gemini-powered evaluations. Never commit the key to the repository.
+
+The app's `.data` file is local to a Cloud Run instance and is not durable or shared across instances. Use a managed database before relying on workspace state as persistent user data.
+
 ---
 
 ## Useful Scripts
