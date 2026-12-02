@@ -122,9 +122,26 @@ async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     ...options,
   });
-  const data = await res.json();
+  const rawText = await res.text();
+  let data: unknown = null;
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      const preview = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+      throw new Error(
+        res.ok
+          ? 'Server returned an unexpected non-JSON response.'
+          : `${preview || 'Server request failed'} (HTTP ${res.status})`
+      );
+    }
+  }
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    const errMsg =
+      data && typeof data === 'object' && 'error' in data && typeof (data as { error?: unknown }).error === 'string'
+        ? (data as { error: string }).error
+        : `Request failed (${res.status})`;
+    throw new Error(errMsg);
   }
   return data as T;
 }
@@ -143,6 +160,22 @@ export default function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const guestStatePromiseRef = useRef<Promise<WorkspaceState> | null>(null);
+  const stateRef = useRef<WorkspaceState | null>(null);
+  stateRef.current = state;
+
+  const postWithState = useCallback(
+    <T,>(url: string, body?: Record<string, unknown>): Promise<T> => {
+      const payload =
+        stateRef.current !== null
+          ? { ...(body ?? {}), _workspaceState: stateRef.current }
+          : body ?? {};
+      return apiRequest<T>(url, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    []
+  );
 
   const fetchInitialWorkspace = useCallback(() => {
     if (!guestStatePromiseRef.current) {
@@ -247,10 +280,7 @@ export default function App() {
   };
 
   const handleSaveDiscover = async (nextProfile: Partial<DiscoverProfile>) => {
-    const updated = await apiRequest<WorkspaceState>('/api/discover', {
-      method: 'POST',
-      body: JSON.stringify(nextProfile),
-    });
+    const updated = await postWithState<WorkspaceState>('/api/discover', nextProfile as Record<string, unknown>);
     await commitState(updated);
   };
 
@@ -260,42 +290,42 @@ export default function App() {
   };
 
   const handleSubmitAnalyst = async (input: AnalystSubmissionInput) => {
-    const updated = await apiRequest<WorkspaceState>('/api/experiments/analyst/submit', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+    const updated = await postWithState<WorkspaceState>(
+      '/api/experiments/analyst/submit',
+      input as unknown as Record<string, unknown>
+    );
     await commitState(updated);
   };
 
   const handleSubmitUx = async (input: UxSubmissionInput) => {
-    const updated = await apiRequest<WorkspaceState>('/api/experiments/ux/submit', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+    const updated = await postWithState<WorkspaceState>(
+      '/api/experiments/ux/submit',
+      input as unknown as Record<string, unknown>
+    );
     await commitState(updated);
   };
 
   const handleSubmitSwe = async (input: SweSubmissionInput) => {
-    const updated = await apiRequest<WorkspaceState>('/api/experiments/swe/submit', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+    const updated = await postWithState<WorkspaceState>(
+      '/api/experiments/swe/submit',
+      input as unknown as Record<string, unknown>
+    );
     await commitState(updated);
   };
 
   const handleSubmitPm = async (input: PmSubmissionInput) => {
-    const updated = await apiRequest<WorkspaceState>('/api/experiments/pm/submit', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+    const updated = await postWithState<WorkspaceState>(
+      '/api/experiments/pm/submit',
+      input as unknown as Record<string, unknown>
+    );
     await commitState(updated);
   };
 
   const handleSubmitReflection = async (roleId: RoleId, input: ReflectionInput) => {
-    const updated = await apiRequest<WorkspaceState>(`/api/experiments/${roleId}/reflect`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+    const updated = await postWithState<WorkspaceState>(
+      `/api/experiments/${roleId}/reflect`,
+      input as unknown as Record<string, unknown>
+    );
     await commitState(updated);
   };
 
@@ -305,10 +335,10 @@ export default function App() {
     scopeMode?: 'full' | 'focused';
     stage?: CareerStage;
   }) => {
-    const updated = await apiRequest<WorkspaceState>('/api/plan/constraints', {
-      method: 'POST',
-      body: JSON.stringify(params),
-    });
+    const updated = await postWithState<WorkspaceState>(
+      '/api/plan/constraints',
+      params as Record<string, unknown>
+    );
     await commitState(updated);
   };
 
@@ -320,9 +350,9 @@ export default function App() {
   };
 
   const handleToggleActivity = async (activityId: string, selectedOptionIndex?: number) => {
-    const updated = await apiRequest<WorkspaceState>('/api/plan/toggle-activity', {
-      method: 'POST',
-      body: JSON.stringify({ activityId, selectedOptionIndex }),
+    const updated = await postWithState<WorkspaceState>('/api/plan/toggle-activity', {
+      activityId,
+      selectedOptionIndex,
     });
     await commitState(updated);
   };
@@ -332,24 +362,22 @@ export default function App() {
     artifactUrl?: string;
     summary: string;
   }) => {
-    const updated = await apiRequest<WorkspaceState>('/api/showcase/submit', {
-      method: 'POST',
-      body: JSON.stringify(params),
-    });
+    const updated = await postWithState<WorkspaceState>(
+      '/api/showcase/submit',
+      params as Record<string, unknown>
+    );
     await commitState(updated);
   };
 
   const handleGenerateIdentity = async () => {
-    const updated = await apiRequest<WorkspaceState>('/api/identity/narrative', {
-      method: 'POST',
-    });
+    const updated = await postWithState<WorkspaceState>('/api/identity/narrative');
     await commitState(updated);
   };
 
   const handleSelfReportSkill = async (skillId: string, note: string) => {
-    const updated = await apiRequest<WorkspaceState>('/api/skills/self-report', {
-      method: 'POST',
-      body: JSON.stringify({ skillId, note }),
+    const updated = await postWithState<WorkspaceState>('/api/skills/self-report', {
+      skillId,
+      note,
     });
     await commitState(updated);
   };
@@ -365,9 +393,8 @@ export default function App() {
   const handleGenerateSelectionQuestion = async (
     opportunityId: string
   ): Promise<SelectionPrepQuestion> => {
-    return apiRequest<SelectionPrepQuestion>('/api/selection/question', {
-      method: 'POST',
-      body: JSON.stringify({ opportunityId }),
+    return postWithState<SelectionPrepQuestion>('/api/selection/question', {
+      opportunityId,
     });
   };
 
@@ -376,17 +403,14 @@ export default function App() {
     question: string;
     answer: string;
   }): Promise<SelectionPrepCritique> => {
-    return apiRequest<SelectionPrepCritique>('/api/selection/critique', {
-      method: 'POST',
-      body: JSON.stringify(params),
-    });
+    return postWithState<SelectionPrepCritique>(
+      '/api/selection/critique',
+      params as Record<string, unknown>
+    );
   };
 
   const handleAskAgent = async (message: string): Promise<AgentResponse> => {
-    return apiRequest<AgentResponse>('/api/agent/assist', {
-      method: 'POST',
-      body: JSON.stringify({ message }),
-    });
+    return postWithState<AgentResponse>('/api/agent/assist', { message });
   };
 
   const handleApplyAgentAction = async (action: AgentProposedAction) => {

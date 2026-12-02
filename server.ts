@@ -31,6 +31,7 @@ import {
   runCareerAgentWithAI,
 } from './src/server/ai.ts';
 import {
+  hasWorkspaceState,
   loadWorkspaceState,
   normalizeWorkspaceState,
   resetWorkspaceState,
@@ -66,6 +67,10 @@ export const app = express();
 app.use(express.json({ limit: '1mb' }));
 
 function getWorkspaceId(req: express.Request, res: express.Response): string {
+  if (typeof res.locals.workspaceId === 'string') {
+    return res.locals.workspaceId;
+  }
+
   const cookie = req.headers.cookie
     ?.split(';')
     .map((part) => part.trim())
@@ -81,6 +86,7 @@ function getWorkspaceId(req: express.Request, res: express.Response): string {
       `fork_workspace=${workspaceId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
     );
   }
+  res.locals.workspaceId = workspaceId;
   return workspaceId;
 }
 
@@ -89,6 +95,32 @@ app.use('/api', (req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cache-Control', 'no-store');
+
+  if (
+    req.method === 'POST' &&
+    req.body &&
+    typeof req.body === 'object' &&
+    !Array.isArray(req.body) &&
+    '_workspaceState' in req.body
+  ) {
+    const incomingWs = (req.body as Record<string, unknown>)._workspaceState as
+      | Partial<WorkspaceState>
+      | undefined;
+    delete (req.body as Record<string, unknown>)._workspaceState;
+
+    if (
+      incomingWs &&
+      typeof incomingWs === 'object' &&
+      req.path !== '/reset' &&
+      req.path !== '/workspace/hydrate'
+    ) {
+      const wsId = getWorkspaceId(req, res);
+      if (!hasWorkspaceState(wsId)) {
+        saveWorkspaceState(wsId, normalizeWorkspaceState(incomingWs));
+      }
+    }
+  }
+
   next();
 });
 
@@ -1057,6 +1089,26 @@ app.post('/api/skills/self-report', (req, res) => {
   saveWorkspaceState(getWorkspaceId(req, res), nextState);
   res.json(nextState);
 });
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+app.use(
+  (
+    err: unknown,
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (req.path.startsWith('/api')) {
+      const message = err instanceof Error ? err.message : 'Internal server error.';
+      res.status(500).json({ error: message });
+      return;
+    }
+    next(err);
+  }
+);
 
 async function startServer() {
   if (process.env.NODE_ENV === 'production') {

@@ -117,6 +117,15 @@ export function createInitialWorkspaceState(): WorkspaceState {
   };
 }
 
+export function hasWorkspaceState(workspaceId: string): boolean {
+  if (memoryFallbackStates.has(workspaceId)) return true;
+  try {
+    return fs.existsSync(getWorkspaceFile(workspaceId));
+  } catch {
+    return false;
+  }
+}
+
 export function loadWorkspaceState(workspaceId: string): WorkspaceState {
   const stateFile = getWorkspaceFile(workspaceId);
   try {

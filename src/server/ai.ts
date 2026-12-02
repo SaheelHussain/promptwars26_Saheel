@@ -57,14 +57,18 @@ async function generateWithResilience(
   ai: GoogleGenAI,
   params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
 ) {
-  const modelsToTry = ['gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+  const modelsToTry = [
+    'gemini-4-hydrogen',
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash',
+  ] as const;
   let lastError: unknown;
 
   for (let i = 0; i < modelsToTry.length; i++) {
     const model = modelsToTry[i];
     try {
       const config =
-        model === 'gemini-3.1-flash-lite' && params.config
+        model !== 'gemini-4-hydrogen' && params.config
           ? {
               ...params.config,
               thinkingConfig: undefined,
@@ -79,11 +83,17 @@ async function generateWithResilience(
     } catch (err) {
       lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
-      const isTransient = msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('429');
-      if (!isTransient || i === modelsToTry.length - 1) {
+      const canRetry =
+        msg.includes('503') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('429') ||
+        msg.includes('404') ||
+        msg.includes('NOT_FOUND') ||
+        msg.includes('not found');
+      if (!canRetry || i === modelsToTry.length - 1) {
         break;
       }
-      await new Promise((resolve) => setTimeout(resolve, 600 * (i + 1)));
+      await new Promise((resolve) => setTimeout(resolve, 400 * (i + 1)));
     }
   }
 
