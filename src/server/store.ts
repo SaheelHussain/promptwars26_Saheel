@@ -31,13 +31,63 @@ export function createInitialSkillEvidence(): Record<string, SkillEvidenceRecord
   return Object.fromEntries(entries);
 }
 
+export function normalizeWorkspaceState(raw: Partial<WorkspaceState>): WorkspaceState {
+  const base = createInitialWorkspaceState();
+  const mergedEvidence = {
+    ...createInitialSkillEvidence(),
+    ...(raw.skillEvidence ?? {}),
+  };
+  const stage = raw.stage ?? raw.profile?.stage ?? base.stage;
+  const targetRole = raw.targetRole ?? base.targetRole;
+  const weeklyHours = typeof raw.weeklyHours === 'number' ? raw.weeklyHours : base.weeklyHours;
+  const scopeMode = raw.scopeMode ?? base.scopeMode;
+  const completedActivityIds = Array.isArray(raw.completedActivityIds)
+    ? raw.completedActivityIds
+    : [];
+
+  return {
+    ...base,
+    ...raw,
+    stage,
+    profile: {
+      ...base.profile,
+      ...(raw.profile ?? {}),
+      stage,
+    },
+    targetRole,
+    weeklyHours,
+    scopeMode,
+    completedActivityIds,
+    savedPausedActivityIds: Array.isArray(raw.savedPausedActivityIds)
+      ? raw.savedPausedActivityIds
+      : [],
+    skillEvidence: mergedEvidence,
+    experiments: raw.experiments ?? {},
+    showcaseProjects: Array.isArray(raw.showcaseProjects) ? raw.showcaseProjects : [],
+    identityNarrative: raw.identityNarrative ?? null,
+    currentPlan:
+      raw.currentPlan ??
+      buildCareerPlan({
+        targetRole,
+        weeklyHours,
+        scopeMode,
+        completedActivityIds,
+        skillEvidence: mergedEvidence,
+      }),
+    previousPlan: raw.previousPlan ?? null,
+    lastPlanDiff: raw.lastPlanDiff ?? null,
+  };
+}
+
 export function createInitialWorkspaceState(): WorkspaceState {
   const profile: DiscoverProfile = {
+    stage: 'college',
     interests: ['Solving campus problems', 'Understanding human behavior'],
     experienceLevel: 'class_projects',
     weeklyHours: 6,
     monthlyBudget: 'free_only',
-    goalStatement: 'Want to see whether I prefer digging into numbers or fixing broken user screens.',
+    goalStatement:
+      'Want to see whether I prefer digging into numbers, fixing broken screens, debugging APIs, or scoping the turnaround.',
   };
 
   const skillEvidence = createInitialSkillEvidence();
@@ -50,6 +100,7 @@ export function createInitialWorkspaceState(): WorkspaceState {
   });
 
   return {
+    stage: 'college',
     profile,
     targetRole: 'data_analyst',
     weeklyHours: profile.weeklyHours,
@@ -58,6 +109,8 @@ export function createInitialWorkspaceState(): WorkspaceState {
     savedPausedActivityIds: [],
     skillEvidence,
     experiments: {},
+    showcaseProjects: [],
+    identityNarrative: null,
     currentPlan,
     previousPlan: null,
     lastPlanDiff: null,
@@ -75,14 +128,15 @@ export function loadWorkspaceState(workspaceId: string): WorkspaceState {
     }
     if (memoryFallbackStates.has(workspaceId)) return memoryFallbackStates.get(workspaceId)!;
     const raw = fs.readFileSync(stateFile, 'utf-8');
-    const parsed = JSON.parse(raw) as WorkspaceState;
+    const parsed = JSON.parse(raw) as Partial<WorkspaceState>;
     if (!parsed || !parsed.currentPlan || !parsed.skillEvidence) {
       const initial = createInitialWorkspaceState();
       saveWorkspaceState(workspaceId, initial);
       return initial;
     }
-    memoryFallbackStates.set(workspaceId, parsed);
-    return parsed;
+    const normalized = normalizeWorkspaceState(parsed);
+    memoryFallbackStates.set(workspaceId, normalized);
+    return normalized;
   } catch {
     if (memoryFallbackStates.has(workspaceId)) return memoryFallbackStates.get(workspaceId)!;
     const initial = createInitialWorkspaceState();

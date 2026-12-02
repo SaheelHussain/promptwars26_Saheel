@@ -1,0 +1,124 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account record storing display metadata and timestamps for an authenticated FORK learner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Persisted FORK Career OS workspace including stage, constraints, verified skill evidence, experiment assessments, showcase projects, and adaptive plan.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["class_10", "intermediate", "college", "internship", "dream_job"]
+        },
+        "targetRole": {
+          "type": "string",
+          "enum": ["data_analyst", "ux_designer", "software_engineer", "product_manager"]
+        },
+        "weeklyHours": {
+          "type": "number"
+        },
+        "scopeMode": {
+          "type": "string",
+          "enum": ["full", "focused"]
+        },
+        "profile": {
+          "type": "object"
+        },
+        "completedActivityIds": {
+          "type": "array"
+        },
+        "savedPausedActivityIds": {
+          "type": "array"
+        },
+        "skillEvidence": {
+          "type": "object"
+        },
+        "experiments": {
+          "type": "object"
+        },
+        "showcaseProjects": {
+          "type": "array"
+        },
+        "identityNarrative": {
+          "type": "object"
+        },
+        "currentPlan": {
+          "type": "object"
+        },
+        "previousPlan": {
+          "type": "object"
+        },
+        "lastPlanDiff": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "stage",
+        "targetRole",
+        "weeklyHours",
+        "scopeMode",
+        "profile",
+        "completedActivityIds",
+        "savedPausedActivityIds",
+        "skillEvidence",
+        "experiments",
+        "showcaseProjects",
+        "currentPlan",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-only user account document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Owner-only persisted Career OS workspace document (primary doc ID: main)."
+    }
+  }
+}

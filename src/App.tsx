@@ -3,14 +3,31 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { AlertCircle, Bot, Cloud, LogIn, LogOut } from 'lucide-react';
 import { TopNav, type AppView } from './components/TopNav';
+import { CareerAgentDrawer } from './components/CareerAgentDrawer';
+import { CAREER_STAGES, ROLES } from './lib/catalog';
+import {
+  auth,
+  loadOrCreateUserWorkspace,
+  saveWorkspaceToFirestore,
+  signInWithGoogle,
+  signOutGoogle,
+} from './lib/firebase';
 import type {
+  AgentProposedAction,
+  AgentResponse,
   AnalystSubmissionInput,
+  CareerStage,
   DiscoverProfile,
+  PmSubmissionInput,
   ReflectionInput,
   RoleId,
+  SelectionPrepCritique,
+  SelectionPrepQuestion,
+  SweSubmissionInput,
   UxSubmissionInput,
   WorkspaceState,
 } from './lib/types';
@@ -30,6 +47,53 @@ const EvidenceProfileView = lazy(() =>
 const OpportunitiesView = lazy(() =>
   import('./components/OpportunitiesView').then((module) => ({ default: module.OpportunitiesView }))
 );
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+  message: string;
+}
+
+class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      message: error?.message || 'An unexpected error occurred in your workspace.',
+    };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#0B0B0B] text-white flex items-center justify-center p-6">
+          <div
+            role="alert"
+            className="max-w-lg w-full bg-[#141414] border border-red-400/40 rounded-2xl p-6 space-y-4"
+          >
+            <div className="flex items-start gap-3 text-red-300">
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1">
+                <h1 className="text-base font-bold text-white">Workspace error</h1>
+                <p className="text-xs text-red-200 leading-relaxed break-words">
+                  {this.state.message}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 text-xs font-bold text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-full cursor-pointer"
+            >
+              Reload workspace
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function getInitialView(): AppView {
   const params = new URLSearchParams(window.location.search);
@@ -67,13 +131,28 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<AppView>(getInitialView);
   const [activeExperimentRole, setActiveExperimentRole] = useState<RoleId>('data_analyst');
+  const [agentOpen, setAgentOpen] = useState(false);
+
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [syncingCloud, setSyncingCloud] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const guestStatePromiseRef = useRef<Promise<WorkspaceState> | null>(null);
+
+  const fetchInitialWorkspace = useCallback(() => {
+    if (!guestStatePromiseRef.current) {
+      guestStatePromiseRef.current = apiRequest<WorkspaceState>('/api/state');
+    }
+    return guestStatePromiseRef.current;
+  }, []);
 
   useEffect(() => {
     let mounted = true;
-    apiRequest<WorkspaceState>('/api/state')
+    fetchInitialWorkspace()
       .then((data) => {
         if (mounted) {
-          setState(data);
+          setState((prev) => prev ?? data);
           setActiveExperimentRole(data.targetRole);
         }
       })
@@ -85,16 +164,75 @@ export default function App() {
       .finally(() => {
         if (mounted) setLoading(false);
       });
+
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [fetchInitialWorkspace]);
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
+      setFirebaseUser(user);
+      setSyncError(null);
+
+      if (!user) {
+        return;
+      }
+
+      setSyncingCloud(true);
+      try {
+        const guestFallback = await fetchInitialWorkspace();
+        const syncedState = await loadOrCreateUserWorkspace(user, guestFallback);
+        const hydrated = await apiRequest<WorkspaceState>('/api/workspace/hydrate', {
+          method: 'POST',
+          body: JSON.stringify(syncedState),
+        });
+        if (active) {
+          setState(hydrated);
+          setActiveExperimentRole(hydrated.targetRole);
+        }
+      } catch (err) {
+        if (active) {
+          setSyncError(
+            err instanceof Error ? err.message : 'Unable to sync workspace with cloud account.'
+          );
+        }
+      } finally {
+        if (active) {
+          setSyncingCloud(false);
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [fetchInitialWorkspace]);
 
   useEffect(() => {
     const handlePopState = () => setActiveView(getInitialView());
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  const commitState = async (updated: WorkspaceState) => {
+    setState(updated);
+    if (auth.currentUser) {
+      setSyncError(null);
+      try {
+        await saveWorkspaceToFirestore(auth.currentUser.uid, updated);
+      } catch (err) {
+        setSyncError(
+          err instanceof Error
+            ? `Saved locally, but cloud sync failed: ${err.message}`
+            : 'Saved locally, but cloud sync failed.'
+        );
+      }
+    }
+  };
 
   const navigateTo = (view: AppView) => {
     setActiveView(view);
@@ -109,7 +247,7 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify(nextProfile),
     });
-    setState(updated);
+    await commitState(updated);
   };
 
   const handleStartExperiment = (roleId: RoleId) => {
@@ -122,7 +260,7 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify(input),
     });
-    setState(updated);
+    await commitState(updated);
   };
 
   const handleSubmitUx = async (input: UxSubmissionInput) => {
@@ -130,7 +268,23 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify(input),
     });
-    setState(updated);
+    await commitState(updated);
+  };
+
+  const handleSubmitSwe = async (input: SweSubmissionInput) => {
+    const updated = await apiRequest<WorkspaceState>('/api/experiments/swe/submit', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    await commitState(updated);
+  };
+
+  const handleSubmitPm = async (input: PmSubmissionInput) => {
+    const updated = await apiRequest<WorkspaceState>('/api/experiments/pm/submit', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    await commitState(updated);
   };
 
   const handleSubmitReflection = async (roleId: RoleId, input: ReflectionInput) => {
@@ -138,19 +292,20 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify(input),
     });
-    setState(updated);
+    await commitState(updated);
   };
 
   const handleChangeConstraints = async (params: {
     targetRole?: RoleId;
     weeklyHours?: number;
     scopeMode?: 'full' | 'focused';
+    stage?: CareerStage;
   }) => {
     const updated = await apiRequest<WorkspaceState>('/api/plan/constraints', {
       method: 'POST',
       body: JSON.stringify(params),
     });
-    setState(updated);
+    await commitState(updated);
   };
 
   const handleChooseDirectionAndViewMap = async (roleId: RoleId) => {
@@ -160,12 +315,31 @@ export default function App() {
     navigateTo('career_map');
   };
 
-  const handleToggleActivity = async (activityId: string) => {
+  const handleToggleActivity = async (activityId: string, selectedOptionIndex?: number) => {
     const updated = await apiRequest<WorkspaceState>('/api/plan/toggle-activity', {
       method: 'POST',
-      body: JSON.stringify({ activityId }),
+      body: JSON.stringify({ activityId, selectedOptionIndex }),
     });
-    setState(updated);
+    await commitState(updated);
+  };
+
+  const handleSubmitShowcase = async (params: {
+    activityId: string;
+    artifactUrl?: string;
+    summary: string;
+  }) => {
+    const updated = await apiRequest<WorkspaceState>('/api/showcase/submit', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+    await commitState(updated);
+  };
+
+  const handleGenerateIdentity = async () => {
+    const updated = await apiRequest<WorkspaceState>('/api/identity/narrative', {
+      method: 'POST',
+    });
+    await commitState(updated);
   };
 
   const handleSelfReportSkill = async (skillId: string, note: string) => {
@@ -173,134 +347,321 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify({ skillId, note }),
     });
-    setState(updated);
+    await commitState(updated);
   };
 
   const handleResetDemo = async () => {
     const updated = await apiRequest<WorkspaceState>('/api/reset', {
       method: 'POST',
     });
-    setState(updated);
+    await commitState(updated);
     setActiveExperimentRole('data_analyst');
   };
 
+  const handleGenerateSelectionQuestion = async (
+    opportunityId: string
+  ): Promise<SelectionPrepQuestion> => {
+    return apiRequest<SelectionPrepQuestion>('/api/selection/question', {
+      method: 'POST',
+      body: JSON.stringify({ opportunityId }),
+    });
+  };
+
+  const handleCritiqueSelectionAnswer = async (params: {
+    opportunityId: string;
+    question: string;
+    answer: string;
+  }): Promise<SelectionPrepCritique> => {
+    return apiRequest<SelectionPrepCritique>('/api/selection/critique', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  };
+
+  const handleAskAgent = async (message: string): Promise<AgentResponse> => {
+    return apiRequest<AgentResponse>('/api/agent/assist', {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    });
+  };
+
+  const handleApplyAgentAction = async (action: AgentProposedAction) => {
+    if (action.type === 'update_constraints') {
+      await handleChangeConstraints({
+        targetRole: action.targetRole,
+        weeklyHours: action.weeklyHours,
+        scopeMode: action.scopeMode,
+        stage: action.stage,
+      });
+      navigateTo(action.view ?? 'career_map');
+      return;
+    }
+
+    if (action.type === 'start_experiment') {
+      handleStartExperiment(action.targetRole ?? state?.targetRole ?? 'data_analyst');
+      return;
+    }
+
+    if (action.type === 'navigate' && action.view) {
+      navigateTo(action.view);
+    }
+  };
+
+  const handleSignIn = async () => {
+    setAuthBusy(true);
+    setSyncError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Google Sign-In did not complete.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthBusy(true);
+    setSyncError(null);
+    try {
+      await signOutGoogle();
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Unable to sign out.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   const hasAnyExperiment = Boolean(
-    state && (state.experiments.data_analyst || state.experiments.ux_designer)
+    state &&
+      (state.experiments.data_analyst ||
+        state.experiments.ux_designer ||
+        state.experiments.software_engineer ||
+        state.experiments.product_manager)
   );
 
+  const stageLabel =
+    CAREER_STAGES.find((s) => s.id === state?.stage)?.shortLabel ?? 'College';
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#0B0B0B] text-white">
-      <a className="skip-link" href="#main-content">
-        Skip to main content
-      </a>
-      <TopNav
-        activeView={activeView}
-        onNavigate={navigateTo}
-        hasAnyExperiment={hasAnyExperiment}
-        onPrimaryAction={() =>
-          hasAnyExperiment ? navigateTo('career_map') : handleStartExperiment('data_analyst')
-        }
-      />
+    <WorkspaceErrorBoundary>
+      <div className="min-h-screen flex flex-col bg-[#0B0B0B] text-white">
+        <a className="skip-link" href="#main-content">
+          Skip to main content
+        </a>
+        <TopNav
+          activeView={activeView}
+          onNavigate={navigateTo}
+          hasAnyExperiment={hasAnyExperiment}
+          onPrimaryAction={() =>
+            hasAnyExperiment
+              ? navigateTo('career_map')
+              : handleStartExperiment(state?.targetRole ?? 'data_analyst')
+          }
+        />
 
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 sm:py-10"
-      >
-        {loading && (
-          <div className="space-y-6" aria-busy="true" aria-label="Loading FORK workspace">
-            <div className="h-48 bg-[#141414] border border-white/15 rounded-2xl animate-pulse" />
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="h-72 bg-[#141414] border border-white/15 rounded-2xl animate-pulse" />
-              <div className="h-72 bg-[#141414] border border-white/15 rounded-2xl animate-pulse" />
-            </div>
-          </div>
-        )}
-
-        {!loading && loadError && (
-          <div
-            role="alert"
-            className="bg-[#141414] border border-red-400/40 rounded-2xl p-6 flex items-start gap-3 text-red-300"
-          >
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="space-y-2">
-              <p className="text-sm font-semibold">Unable to load your workspace</p>
-              <p className="text-xs text-red-200">{loadError}</p>
-            </div>
-          </div>
-        )}
-
-        {!loading && state && (
-          <Suspense
-            fallback={
-              <div
-                role="status"
-                aria-live="polite"
-                className="h-48 rounded-2xl border border-white/15 bg-[#141414] animate-pulse"
-              >
-                <span className="sr-only">Loading view...</span>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8"
+        >
+          {!loading && state && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-[#141414] border border-white/15 rounded-2xl">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-300">
+                <span>
+                  Stage: <strong className="text-white font-semibold">{stageLabel}</strong>
+                </span>
+                <span aria-hidden="true" className="text-zinc-600">
+                  ·
+                </span>
+                <span>
+                  Active path:{' '}
+                  <strong className="text-[#A0F532] font-semibold">
+                    {ROLES[state.targetRole].title}
+                  </strong>
+                </span>
+                <span aria-hidden="true" className="text-zinc-600">
+                  ·
+                </span>
+                <span className="tabular-nums">
+                  Budget: <strong className="text-white font-semibold">{state.weeklyHours} hrs/wk</strong>
+                </span>
               </div>
-            }
-          >
-            {activeView === 'discover' && (
-              <DiscoverView
-                profile={state.profile}
-                onSaveDiscover={handleSaveDiscover}
-                onStartExperiment={handleStartExperiment}
-                hasCompletedAny={hasAnyExperiment}
-              />
-            )}
 
-            {activeView === 'experiments' && (
-              <ExperimentsView
-                activeRole={activeExperimentRole}
-                onSelectRole={setActiveExperimentRole}
-                experiments={state.experiments}
-                onSubmitAnalyst={handleSubmitAnalyst}
-                onSubmitUx={handleSubmitUx}
-                onSubmitReflection={handleSubmitReflection}
-                onChooseDirectionAndViewMap={handleChooseDirectionAndViewMap}
-              />
-            )}
+              <div className="flex items-center gap-2.5">
+                {firebaseUser ? (
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#E9FFCF]">
+                      <Cloud className="w-3.5 h-3.5 text-[#A0F532]" aria-hidden="true" />
+                      <span className="max-w-[150px] truncate">
+                        {syncingCloud
+                          ? 'Syncing...'
+                          : firebaseUser.displayName || firebaseUser.email || 'Synced'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => void handleSignOut()}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#1F1F1F] hover:bg-[#2A2A2A] border border-white/15 rounded-full whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      <LogOut className="w-3 h-3" aria-hidden="true" />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handleSignIn()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#1F1F1F] hover:bg-[#2A2A2A] border border-white/15 rounded-full whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  >
+                    <LogIn className="w-3.5 h-3.5 text-[#A0F532]" aria-hidden="true" />
+                    <span>{authBusy ? 'Signing in...' : 'Sign in to sync'}</span>
+                  </button>
+                )}
 
-            {activeView === 'career_map' && (
-              <CareerMapView
-                state={state}
-                onChangeConstraints={handleChangeConstraints}
-                onToggleActivity={handleToggleActivity}
-                onOpenExperiment={handleStartExperiment}
-                onSelfReportSkill={handleSelfReportSkill}
-                onResetDemo={handleResetDemo}
-              />
-            )}
+                <button
+                  type="button"
+                  onClick={() => setAgentOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-full whitespace-nowrap cursor-pointer"
+                >
+                  <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>AI Career Agent</span>
+                </button>
+              </div>
+            </div>
+          )}
 
-            {activeView === 'evidence' && (
-              <EvidenceProfileView
-                state={state}
-                onStartExperiment={handleStartExperiment}
-                onSelfReportSkill={handleSelfReportSkill}
-              />
-            )}
+          {syncError && (
+            <div
+              role="alert"
+              className="mb-6 bg-red-950/50 border border-red-400/40 rounded-2xl p-4 flex items-start justify-between gap-3 text-xs text-red-200"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-300" aria-hidden="true" />
+                <span>{syncError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSyncError(null)}
+                className="text-red-300 hover:text-white underline shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
-            {activeView === 'opportunities' && (
-              <OpportunitiesView
-                targetRole={state.targetRole}
-                skillEvidence={state.skillEvidence}
-                onOpenCareerMapForRole={handleChooseDirectionAndViewMap}
-              />
-            )}
-          </Suspense>
-        )}
-      </main>
+          {loading && (
+            <div className="space-y-6" aria-busy="true" aria-label="Loading FORK workspace">
+              <div className="h-48 bg-[#141414] border border-white/15 rounded-2xl animate-pulse" />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="h-72 bg-[#141414] border border-white/15 rounded-2xl animate-pulse" />
+                <div className="h-72 bg-[#141414] border border-white/15 rounded-2xl animate-pulse" />
+              </div>
+            </div>
+          )}
 
-      <footer className="border-t border-white/10 bg-[#0B0B0B]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-400">
-          <span>FORK · Test careers and pivot without losing your evidence</span>
-          <span>
-            Explore → Try a task → Inspect evidence → Choose a path → Adapt the plan → Find an opportunity
-          </span>
-        </div>
-      </footer>
-    </div>
+          {!loading && loadError && (
+            <div
+              role="alert"
+              className="bg-[#141414] border border-red-400/40 rounded-2xl p-6 flex items-start gap-3 text-red-300"
+            >
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-2">
+                <p className="text-sm font-semibold">Unable to load your workspace</p>
+                <p className="text-xs text-red-200">{loadError}</p>
+              </div>
+            </div>
+          )}
+
+          {!loading && state && (
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="h-48 rounded-2xl border border-white/15 bg-[#141414] animate-pulse"
+                >
+                  <span className="sr-only">Loading view...</span>
+                </div>
+              }
+            >
+              {activeView === 'discover' && (
+                <DiscoverView
+                  profile={state.profile}
+                  onSaveDiscover={handleSaveDiscover}
+                  onStartExperiment={handleStartExperiment}
+                  onOpenAgent={() => setAgentOpen(true)}
+                  hasCompletedAny={hasAnyExperiment}
+                />
+              )}
+
+              {activeView === 'experiments' && (
+                <ExperimentsView
+                  activeRole={activeExperimentRole}
+                  onSelectRole={setActiveExperimentRole}
+                  experiments={state.experiments}
+                  onSubmitAnalyst={handleSubmitAnalyst}
+                  onSubmitUx={handleSubmitUx}
+                  onSubmitSwe={handleSubmitSwe}
+                  onSubmitPm={handleSubmitPm}
+                  onSubmitReflection={handleSubmitReflection}
+                  onChooseDirectionAndViewMap={handleChooseDirectionAndViewMap}
+                />
+              )}
+
+              {activeView === 'career_map' && (
+                <CareerMapView
+                  state={state}
+                  onChangeConstraints={handleChangeConstraints}
+                  onToggleActivity={handleToggleActivity}
+                  onSubmitShowcase={handleSubmitShowcase}
+                  onOpenExperiment={handleStartExperiment}
+                  onSelfReportSkill={handleSelfReportSkill}
+                  onResetDemo={handleResetDemo}
+                />
+              )}
+
+              {activeView === 'evidence' && (
+                <EvidenceProfileView
+                  state={state}
+                  onStartExperiment={handleStartExperiment}
+                  onSelfReportSkill={handleSelfReportSkill}
+                  onGenerateIdentity={handleGenerateIdentity}
+                  onOpenCareerMap={() => navigateTo('career_map')}
+                />
+              )}
+
+              {activeView === 'opportunities' && (
+                <OpportunitiesView
+                  targetRole={state.targetRole}
+                  weeklyHours={state.weeklyHours}
+                  skillEvidence={state.skillEvidence}
+                  onOpenCareerMapForRole={handleChooseDirectionAndViewMap}
+                  onGenerateSelectionQuestion={handleGenerateSelectionQuestion}
+                  onCritiqueSelectionAnswer={handleCritiqueSelectionAnswer}
+                />
+              )}
+            </Suspense>
+          )}
+        </main>
+
+        <CareerAgentDrawer
+          open={agentOpen}
+          onClose={() => setAgentOpen(false)}
+          onAskAgent={handleAskAgent}
+          onApplyAction={handleApplyAgentAction}
+        />
+
+        <footer className="border-t border-white/10 bg-[#0B0B0B]">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-400">
+            <span>FORK · Test careers and pivot without losing your evidence</span>
+            <span>
+              Discover → Try a task → Verify skills → Build &amp; showcase → Connect with opportunities
+            </span>
+          </div>
+        </footer>
+      </div>
+    </WorkspaceErrorBoundary>
   );
 }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, XCircle, ArrowRight, FileText } from 'lucide-react';
 import { ROLES, SKILL_BY_ID } from '../lib/catalog';
-import type { EvidenceLevel, SkillEvidenceRecord } from '../lib/types';
+import type { EvidenceLevel, RoleId, SkillEvidenceRecord } from '../lib/types';
 
 export const EVIDENCE_LEVEL_META: Record<
   EvidenceLevel,
@@ -36,7 +36,7 @@ export const EVIDENCE_LEVEL_META: Record<
 interface SkillEvidenceDetailProps {
   skillId: string;
   record: SkillEvidenceRecord;
-  onStartExperiment?: (roleId: 'data_analyst' | 'ux_designer') => void;
+  onStartExperiment?: (roleId: RoleId) => void;
   onSelfReport?: (skillId: string, note: string) => Promise<void>;
 }
 

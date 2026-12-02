@@ -8,15 +8,24 @@ import {
   Monitor,
   Quote,
 } from 'lucide-react';
-import { ANALYST_SCENARIO_DATA, ROLES, UX_FRICTION_POINTS } from '../lib/catalog';
+import {
+  ANALYST_SCENARIO_DATA,
+  PM_INITIATIVES,
+  ROLES,
+  SWE_CODE_SNIPPET,
+  SWE_SCENARIO_ISSUES,
+  UX_FRICTION_POINTS,
+} from '../lib/catalog';
 import { evaluateAnalystNumbers } from '../lib/analystCheck';
 import type {
   AnalystSubmissionInput,
   DeterministicAnalystResult,
   EnjoymentChoice,
   ExperimentAssessment,
+  PmSubmissionInput,
   ReflectionInput,
   RoleId,
+  SweSubmissionInput,
   UxSubmissionInput,
 } from '../lib/types';
 
@@ -26,6 +35,8 @@ interface ExperimentsViewProps {
   experiments: Partial<Record<RoleId, ExperimentAssessment>>;
   onSubmitAnalyst: (input: AnalystSubmissionInput) => Promise<void>;
   onSubmitUx: (input: UxSubmissionInput) => Promise<void>;
+  onSubmitSwe: (input: SweSubmissionInput) => Promise<void>;
+  onSubmitPm: (input: PmSubmissionInput) => Promise<void>;
   onSubmitReflection: (roleId: RoleId, input: ReflectionInput) => Promise<void>;
   onChooseDirectionAndViewMap: (roleId: RoleId) => Promise<void>;
 }
@@ -36,15 +47,25 @@ const ENJOYMENT_LABELS: Record<EnjoymentChoice, string> = {
   no: 'No, felt draining',
 };
 
+const ROLE_TABS: RoleId[] = [
+  'data_analyst',
+  'ux_designer',
+  'software_engineer',
+  'product_manager',
+];
+
 export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
   activeRole,
   onSelectRole,
   experiments,
   onSubmitAnalyst,
   onSubmitUx,
+  onSubmitSwe,
+  onSubmitPm,
   onSubmitReflection,
   onChooseDirectionAndViewMap,
 }) => {
+  // Data Analyst state
   const existingAnalyst = experiments.data_analyst?.rawInput as AnalystSubmissionInput | undefined;
   const [largestDropoffStage, setLargestDropoffStage] = useState(
     existingAnalyst?.largestDropoffStage ?? ''
@@ -62,6 +83,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
     existingAnalyst?.explanation ?? ''
   );
 
+  // UX Designer state
   const existingUx = experiments.ux_designer?.rawInput as UxSubmissionInput | undefined;
   const [uxTopIssues, setUxTopIssues] = useState<string[]>(existingUx?.topIssues ?? []);
   const [uxPrioritizedChange, setUxPrioritizedChange] = useState(
@@ -69,10 +91,27 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
   );
   const [uxReasoning, setUxReasoning] = useState(existingUx?.usabilityReasoning ?? '');
   const [uxTradeoff, setUxTradeoff] = useState(existingUx?.tradeoffAnalysis ?? '');
-
   const [previewMode, setPreviewMode] = useState<'mobile' | 'desktop'>('mobile');
   const [showSchedule, setShowSchedule] = useState(false);
   const [simulatedError, setSimulatedError] = useState(false);
+
+  // Software Engineer state
+  const existingSwe = experiments.software_engineer?.rawInput as SweSubmissionInput | undefined;
+  const [sweRootCauses, setSweRootCauses] = useState<string[]>(
+    existingSwe?.selectedRootCauses ?? []
+  );
+  const [sweApiFix, setSweApiFix] = useState(existingSwe?.apiFixPlan ?? '');
+  const [sweStateFix, setSweStateFix] = useState(existingSwe?.statePreservationFix ?? '');
+  const [sweTradeoff, setSweTradeoff] = useState(existingSwe?.tradeoffAnalysis ?? '');
+
+  // Product Manager state
+  const existingPm = experiments.product_manager?.rawInput as PmSubmissionInput | undefined;
+  const [pmInitiatives, setPmInitiatives] = useState<string[]>(
+    existingPm?.selectedInitiatives ?? []
+  );
+  const [pmSprintDecision, setPmSprintDecision] = useState(existingPm?.sprintDecision ?? '');
+  const [pmSuccessMetric, setPmSuccessMetric] = useState(existingPm?.successMetric ?? '');
+  const [pmGuardrail, setPmGuardrail] = useState(existingPm?.guardrailAndTradeoff ?? '');
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -123,6 +162,34 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
     );
     setUxTradeoff(
       'Deferring SSO verification means a student could mistype their email or register twice, and organizers lose club-advisor fields upfront unless collected later in a post-RSVP confirmation screen.'
+    );
+    setFormError(null);
+  };
+
+  const loadSweSample = () => {
+    setSweRootCauses(['generic_402', 'state_wiped', 'no_idempotency', 'blocking_sso']);
+    setSweApiFix(
+      'Move SSO verification out of the pre-flight RSVP path, validate only name + campus email, and return HTTP 422 with structured { fieldErrors: { email: "..." } } plus an idempotencyKey header checked against a unique (eventId, email) index.'
+    );
+    setSweStateFix(
+      'Remove form.reset() from the catch block, bind controlled values in React state + sessionStorage draft backup, and disable the submit button while the request is in flight.'
+    );
+    setSweTradeoff(
+      'Deferring SSO means we rely on post-RSVP email verification links to prevent fake RSVPs, and adding an idempotency table adds slight write latency (~10ms) in exchange for zero duplicate seats.'
+    );
+    setFormError(null);
+  };
+
+  const loadPmSample = () => {
+    setPmInitiatives(['trim_to_3_fields', 'preserve_form_errors', 'show_schedule_above_fold']);
+    setPmSprintDecision(
+      'In 48 hours we can ship all three under-1-day fixes (9 hours total dev): cut to 3 fields, show date/seats above the fold, and preserve form values on HTTP 422 errors. Defer SSO removal to Sprint 2 after Friday mixer if conversion stays below 20%.'
+    );
+    setPmSuccessMetric(
+      'Primary metric: Mobile landing-to-RSVP completion rate (baseline 9.0%, Friday target >= 18.0%).'
+    );
+    setPmGuardrail(
+      'Guardrail: Duplicate or bounced campus email rate stays under 3%, and organizer check-in headcount matches RSVPs. Tradeoff: Student Activities waits until post-RSVP survey to gather club advisor emails.'
     );
     setFormError(null);
   };
@@ -207,6 +274,60 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
     }
   };
 
+  const handleSweSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    if (
+      sweRootCauses.length === 0 ||
+      !sweApiFix.trim() ||
+      !sweStateFix.trim() ||
+      !sweTradeoff.trim()
+    ) {
+      setFormError('Select at least one root cause and complete all three engineering fields.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onSubmitSwe({
+        selectedRootCauses: sweRootCauses,
+        apiFixPlan: sweApiFix,
+        statePreservationFix: sweStateFix,
+        tradeoffAnalysis: sweTradeoff,
+      });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Evaluation failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePmSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    if (
+      pmInitiatives.length === 0 ||
+      !pmSprintDecision.trim() ||
+      !pmSuccessMetric.trim() ||
+      !pmGuardrail.trim()
+    ) {
+      setFormError('Select initiatives and complete your sprint plan, metric, and guardrail tradeoff.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onSubmitPm({
+        selectedInitiatives: pmInitiatives,
+        sprintDecision: pmSprintDecision,
+        successMetric: pmSuccessMetric,
+        guardrailAndTradeoff: pmGuardrail,
+      });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Evaluation failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleReflectionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setReflectionError(null);
@@ -224,17 +345,18 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
     }
   };
 
-  const toggleUxIssue = (id: string) => {
-    setUxTopIssues((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const toggleItem = (
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    id: string
+  ) => {
+    setter((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   };
 
   return (
     <div className="space-y-8">
-      {/* Shared Scenario Header + Role Segmented Control */}
-      <section className="bg-[#141414] border border-white/15 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-        <div className="space-y-1.5 max-w-2xl">
+      {/* Shared Scenario Header + 4-Role Segmented Control */}
+      <section className="bg-[#141414] border border-white/15 rounded-2xl p-6 flex flex-col gap-5">
+        <div className="space-y-1.5 max-w-3xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#A0F532]">
             Shared scenario · {ROLES[activeRole].experimentDuration} career test drive
           </p>
@@ -242,56 +364,38 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
             Students keep abandoning your college&rsquo;s event-registration website.
           </h1>
           <p className="text-sm text-zinc-300">
-            Test the exact same problem as a Data Analyst or as a UX Designer.
+            Test the exact same problem across four distinct career lenses: Data Analyst, UX Designer, Software Engineer, or Product Manager.
           </p>
         </div>
 
         <div
           role="tablist"
           aria-label="Choose career experiment"
-          className="inline-flex items-center p-1 bg-[#1A1A1A] rounded-xl border border-white/15 shrink-0 self-start lg:self-center"
+          className="inline-flex flex-wrap items-center p-1 bg-[#1A1A1A] rounded-xl border border-white/15 self-start gap-1"
         >
-          <button
-            type="button"
-            role="tab"
-            id="analyst-tab"
-            aria-controls="analyst-panel"
-            aria-selected={activeRole === 'data_analyst'}
-            onClick={() => handleRoleSwitch('data_analyst')}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-              activeRole === 'data_analyst'
-                ? 'bg-[#A0F532] text-[#0B0B0B]'
-                : 'text-zinc-300 hover:text-white'
-            }`}
-          >
-            Data Analyst {experiments.data_analyst ? '· Done' : ''}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="ux-tab"
-            aria-controls="ux-panel"
-            aria-selected={activeRole === 'ux_designer'}
-            onClick={() => handleRoleSwitch('ux_designer')}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-              activeRole === 'ux_designer'
-                ? 'bg-[#A0F532] text-[#0B0B0B]'
-                : 'text-zinc-300 hover:text-white'
-            }`}
-          >
-            UX Designer {experiments.ux_designer ? '· Done' : ''}
-          </button>
+          {ROLE_TABS.map((roleId) => {
+            const active = activeRole === roleId;
+            return (
+              <button
+                key={roleId}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleRoleSwitch(roleId)}
+                className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active ? 'bg-[#A0F532] text-[#0B0B0B]' : 'text-zinc-300 hover:text-white'
+                }`}
+              >
+                {ROLES[roleId].shortTitle} {experiments[roleId] ? '· Done' : ''}
+              </button>
+            );
+          })}
         </div>
       </section>
 
       {/* Main Experiment Workspace */}
-      {activeRole === 'data_analyst' ? (
-        <div
-          id="analyst-panel"
-          role="tabpanel"
-          aria-labelledby="analyst-tab"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
-        >
+      {activeRole === 'data_analyst' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: Dataset */}
           <div className="lg:col-span-6 space-y-6">
             <div className="bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-4">
@@ -381,21 +485,15 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                   <tbody className="divide-y divide-white/10 font-mono tabular-nums">
                     {ANALYST_SCENARIO_DATA.channelBreakdown.map((c) => (
                       <tr key={c.channel}>
-                        <td className="py-2 pr-2 font-sans font-medium text-white">
-                          {c.channel}
-                        </td>
+                        <td className="py-2 pr-2 font-sans font-medium text-white">{c.channel}</td>
                         <td className="py-2 px-2 text-right text-zinc-200">
                           {c.landingUsers.toLocaleString()}
                         </td>
-                        <td className="py-2 px-2 text-right text-zinc-200">
-                          {c.completedUsers}
-                        </td>
+                        <td className="py-2 px-2 text-right text-zinc-200">{c.completedUsers}</td>
                         <td className="py-2 px-2 text-right text-zinc-200">
                           {c.completionPct.toFixed(1)}%
                         </td>
-                        <td className="py-2 pl-2 text-right text-[#A0F532]">
-                          {c.mobileSharePct}%
-                        </td>
+                        <td className="py-2 pl-2 text-right text-[#A0F532]">{c.mobileSharePct}%</td>
                       </tr>
                     ))}
                   </tbody>
@@ -404,7 +502,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
             </div>
           </div>
 
-          {/* Right: Analyst Answer & Explanation Form */}
+          {/* Right: Analyst Form */}
           <div className="lg:col-span-6 space-y-6">
             <form
               onSubmit={handleAnalystSubmit}
@@ -428,10 +526,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
 
               <div className="space-y-4">
                 <div>
-                  <label
-                    htmlFor="da-stage"
-                    className="block text-xs font-semibold text-zinc-200 mb-1"
-                  >
+                  <label htmlFor="da-stage" className="block text-xs font-semibold text-zinc-200 mb-1">
                     1. Which transition has the largest single-step drop-off?
                   </label>
                   <input
@@ -446,10 +541,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label
-                      htmlFor="da-drop-pct"
-                      className="block text-xs font-semibold text-zinc-200 mb-1"
-                    >
+                    <label htmlFor="da-drop-pct" className="block text-xs font-semibold text-zinc-200 mb-1">
                       2. Step drop-off %
                     </label>
                     <input
@@ -462,10 +554,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label
-                      htmlFor="da-overall-pct"
-                      className="block text-xs font-semibold text-zinc-200 mb-1"
-                    >
+                    <label htmlFor="da-overall-pct" className="block text-xs font-semibold text-zinc-200 mb-1">
                       3. Overall conv. %
                     </label>
                     <input
@@ -478,10 +567,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label
-                      htmlFor="da-mobile-pct"
-                      className="block text-xs font-semibold text-zinc-200 mb-1"
-                    >
+                    <label htmlFor="da-mobile-pct" className="block text-xs font-semibold text-zinc-200 mb-1">
                       4. Mobile conv. %
                     </label>
                     <input
@@ -496,10 +582,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="da-explanation"
-                    className="block text-xs font-semibold text-zinc-200 mb-1"
-                  >
+                  <label htmlFor="da-explanation" className="block text-xs font-semibold text-zinc-200 mb-1">
                     5. Explain where users drop off, why it happens, and what assumption to avoid:
                   </label>
                   <textarea
@@ -581,27 +664,12 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                 </div>
               </div>
             )}
-
-            <div className="bg-[#141414] border border-white/15 rounded-2xl p-5 space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#A0F532]">
-                How this task is evaluated
-              </h3>
-              <ul className="space-y-1.5 text-xs text-zinc-300">
-                <li>1. Deterministic check on all four funnel &amp; device conversion numbers.</li>
-                <li>2. Grounded review of how you separate mobile friction from referral channel effects.</li>
-                <li>3. Actionable problem framing that transfers to UX Design if you pivot later.</li>
-              </ul>
-            </div>
           </div>
         </div>
-      ) : (
-        /* UX DESIGNER EXPERIMENT */
-        <div
-          id="ux-panel"
-          role="tabpanel"
-          aria-labelledby="ux-tab"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
-        >
+      )}
+
+      {activeRole === 'ux_designer' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: Interactive Broken Campus Registration Screen */}
           <div className="lg:col-span-6 bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
@@ -644,9 +712,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                 }`}
               >
                 <div className="border-b border-slate-200 pb-2 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-900">
-                    CampusFest Fall Mixer RSVP
-                  </span>
+                  <span className="text-xs font-bold text-slate-900">CampusFest Fall Mixer RSVP</span>
                   <button
                     type="button"
                     onClick={() => setShowSchedule((s) => !s)}
@@ -691,30 +757,20 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="border border-slate-200 rounded px-2 py-1 text-slate-500">
-                    1. Full Legal Name *
-                  </div>
-                  <div className="border border-slate-200 rounded px-2 py-1 text-slate-500">
-                    2. 9-Digit Student ID *
-                  </div>
-                  <div className="border border-slate-200 rounded px-2 py-1 text-slate-500">
-                    3. Class Year *
-                  </div>
-                  <div className="border border-slate-200 rounded px-2 py-1 text-slate-500">
-                    4. Academic Major *
-                  </div>
-                  <div className="border border-slate-200 rounded px-2 py-1 text-slate-500">
-                    5. Advisor Email *
-                  </div>
-                  <div className="border border-slate-200 rounded px-2 py-1 text-slate-500">
-                    6. Emergency Phone *
-                  </div>
-                  <div className="border border-slate-200 rounded px-2 py-1 text-slate-500">
-                    7. Dietary Restrictions *
-                  </div>
-                  <div className="border border-slate-200 rounded px-2 py-1 text-slate-500">
-                    8. Club Affiliation *
-                  </div>
+                  {[
+                    '1. Full Legal Name *',
+                    '2. 9-Digit Student ID *',
+                    '3. Class Year *',
+                    '4. Academic Major *',
+                    '5. Advisor Email *',
+                    '6. Emergency Phone *',
+                    '7. Dietary Restrictions *',
+                    '8. Club Affiliation *',
+                  ].map((field) => (
+                    <div key={field} className="border border-slate-200 rounded px-2 py-1 text-slate-500">
+                      {field}
+                    </div>
+                  ))}
                 </div>
                 <div className="border border-slate-200 rounded px-2 py-1 text-[11px] text-slate-500">
                   9. How did you hear about us? (Essay) *
@@ -734,7 +790,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
             </div>
           </div>
 
-          {/* Right: UX Critique & Prioritization Form */}
+          {/* Right: UX Critique Form */}
           <form
             onSubmit={handleUxSubmit}
             className="lg:col-span-6 bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-5"
@@ -774,7 +830,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={() => toggleUxIssue(point.id)}
+                        onChange={() => toggleItem(setUxTopIssues, point.id)}
                         className="mt-0.5 rounded border-zinc-400 accent-[#0B0B0B]"
                       />
                       <span>{point.label}</span>
@@ -785,10 +841,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
             </fieldset>
 
             <div>
-              <label
-                htmlFor="ux-priority"
-                className="block text-xs font-semibold text-zinc-200 mb-1"
-              >
+              <label htmlFor="ux-priority" className="block text-xs font-semibold text-zinc-200 mb-1">
                 2. If engineering can only ship ONE fix before Friday, what do you prioritize first?
               </label>
               <input
@@ -802,10 +855,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
             </div>
 
             <div>
-              <label
-                htmlFor="ux-reasoning"
-                className="block text-xs font-semibold text-zinc-200 mb-1"
-              >
+              <label htmlFor="ux-reasoning" className="block text-xs font-semibold text-zinc-200 mb-1">
                 3. Usability reasoning (why does this help stressed mobile students?):
               </label>
               <textarea
@@ -819,10 +869,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
             </div>
 
             <div>
-              <label
-                htmlFor="ux-tradeoff"
-                className="block text-xs font-semibold text-zinc-200 mb-1"
-              >
+              <label htmlFor="ux-tradeoff" className="block text-xs font-semibold text-zinc-200 mb-1">
                 4. Tradeoff check (what risk or sacrifice does your change create for event organizers?):
               </label>
               <textarea
@@ -851,6 +898,273 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
               className="w-full px-5 py-3 text-xs font-bold uppercase tracking-wide text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] border-2 border-[#0B0B0B] shadow-[3px_3px_0px_0px_#5A9414] rounded-full transition-colors cursor-pointer disabled:opacity-50"
             >
               {submitting ? 'Evaluating UX reasoning & tradeoffs...' : 'Submit UX Designer experiment'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {activeRole === 'software_engineer' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: Buggy Handler Code */}
+          <div className="lg:col-span-6 bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-4">
+            <div className="border-b border-white/10 pb-3 space-y-1">
+              <h2 className="text-base font-bold text-white">
+                Buggy Production Code: CampusFest RSVP Endpoint &amp; Form
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Students on campus 3G are hitting generic Err 402s and losing all typed inputs. Spot the bugs below.
+              </p>
+            </div>
+            <pre className="bg-[#0B0B0B] border border-white/10 rounded-xl p-4 text-xs font-mono text-[#E9FFCF] overflow-x-auto leading-relaxed">
+              <code>{SWE_CODE_SNIPPET}</code>
+            </pre>
+          </div>
+
+          {/* Right: SWE Diagnosis Form */}
+          <form
+            onSubmit={handleSweSubmit}
+            className="lg:col-span-6 bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-white">Your Engineering Fix Plan</h2>
+                <p className="text-xs text-zinc-400">
+                  Evaluated on API error contracts, client state resilience, and engineering tradeoffs.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadSweSample}
+                className="text-xs font-semibold text-[#A0F532] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Load sample draft
+              </button>
+            </div>
+
+            <fieldset className="space-y-2">
+              <legend className="text-xs font-semibold text-zinc-200">
+                1. Which technical root causes exist in the code above?
+              </legend>
+              <div className="space-y-2">
+                {SWE_SCENARIO_ISSUES.map((issue) => {
+                  const checked = sweRootCauses.includes(issue.id);
+                  return (
+                    <label
+                      key={issue.id}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[#E9FFCF] border-[#0B0B0B] text-[#0B0B0B] font-medium'
+                          : 'bg-[#1A1A1A] border-white/15 text-zinc-200 hover:bg-[#242424]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleItem(setSweRootCauses, issue.id)}
+                        className="mt-0.5 rounded border-zinc-400 accent-[#0B0B0B]"
+                      />
+                      <span>{issue.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div>
+              <label htmlFor="swe-api" className="block text-xs font-semibold text-zinc-200 mb-1">
+                2. How will you fix the backend API contract &amp; duplicate submissions?
+              </label>
+              <textarea
+                id="swe-api"
+                rows={3}
+                value={sweApiFix}
+                onChange={(e) => setSweApiFix(e.target.value)}
+                placeholder="Describe HTTP status codes, field-level error JSON, and idempotency..."
+                className="w-full px-3 py-2 text-sm bg-[#1A1A1A] border border-white/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#A0F532]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="swe-state" className="block text-xs font-semibold text-zinc-200 mb-1">
+                3. How will you preserve client form state on failed mobile requests?
+              </label>
+              <textarea
+                id="swe-state"
+                rows={3}
+                value={sweStateFix}
+                onChange={(e) => setSweStateFix(e.target.value)}
+                placeholder="Explain error recovery, draft persistence, and double-submit locking..."
+                className="w-full px-3 py-2 text-sm bg-[#1A1A1A] border border-white/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#A0F532]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="swe-tradeoff" className="block text-xs font-semibold text-zinc-200 mb-1">
+                4. What architectural or security tradeoff does your fix introduce?
+              </label>
+              <textarea
+                id="swe-tradeoff"
+                rows={2}
+                value={sweTradeoff}
+                onChange={(e) => setSweTradeoff(e.target.value)}
+                placeholder="e.g., Deferring SSO means verifying email asynchronously..."
+                className="w-full px-3 py-2 text-sm bg-[#1A1A1A] border border-white/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#A0F532]"
+              />
+            </div>
+
+            {formError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 p-3 text-xs text-red-200 bg-red-950/60 border border-red-400/40 rounded-xl"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full px-5 py-3 text-xs font-bold uppercase tracking-wide text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] border-2 border-[#0B0B0B] shadow-[3px_3px_0px_0px_#5A9414] rounded-full transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {submitting ? 'Reviewing engineering plan...' : 'Submit Software Engineer experiment'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {activeRole === 'product_manager' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: Context Briefing */}
+          <div className="lg:col-span-6 bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-4">
+            <div className="border-b border-white/10 pb-3 space-y-1">
+              <h2 className="text-base font-bold text-white">
+                48-Hour CampusFest War Room Brief
+              </h2>
+              <p className="text-xs text-zinc-400">
+                It&rsquo;s Wednesday afternoon. The event starts Friday at 6:30 PM. You have 1 student engineer (10 hours available) and 1 organizer stakeholder.
+              </p>
+            </div>
+            <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+              <div className="p-3.5 rounded-xl bg-[#1A1A1A] border border-white/10">
+                <p className="font-bold text-white mb-1">Analytics Signal</p>
+                <p>Overall conversion is 14.25%. Mobile converts at 9.0% vs Desktop 24.4%. Biggest drop (58.0%) is at the Account Gate -&gt; 9-field form.</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#1A1A1A] border border-white/10">
+                <p className="font-bold text-white mb-1">Engineering &amp; Stakeholder Constraints</p>
+                <p>Student Activities wants accurate headcount and dietary info. Engineering only has ~10 dev hours before Friday evening.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: PM Turnaround Form */}
+          <form
+            onSubmit={handlePmSubmit}
+            className="lg:col-span-6 bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-white">Your Friday Turnaround Plan</h2>
+                <p className="text-xs text-zinc-400">
+                  Evaluated on 48-hour sprint scoping, success + guardrail metrics, and stakeholder tradeoffs.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadPmSample}
+                className="text-xs font-semibold text-[#A0F532] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Load sample draft
+              </button>
+            </div>
+
+            <fieldset className="space-y-2">
+              <legend className="text-xs font-semibold text-zinc-200">
+                1. Pick the initiatives you will ship inside the 10-hour engineering budget:
+              </legend>
+              <div className="space-y-2">
+                {PM_INITIATIVES.map((item) => {
+                  const checked = pmInitiatives.includes(item.id);
+                  return (
+                    <label
+                      key={item.id}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[#E9FFCF] border-[#0B0B0B] text-[#0B0B0B] font-medium'
+                          : 'bg-[#1A1A1A] border-white/15 text-zinc-200 hover:bg-[#242424]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleItem(setPmInitiatives, item.id)}
+                        className="mt-0.5 rounded border-zinc-400 accent-[#0B0B0B]"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div>
+              <label htmlFor="pm-sprint" className="block text-xs font-semibold text-zinc-200 mb-1">
+                2. Explain what ships before Friday vs. what gets deferred to Sprint 2:
+              </label>
+              <textarea
+                id="pm-sprint"
+                rows={3}
+                value={pmSprintDecision}
+                onChange={(e) => setPmSprintDecision(e.target.value)}
+                placeholder="Summarize your sequencing decision and total engineering hours..."
+                className="w-full px-3 py-2 text-sm bg-[#1A1A1A] border border-white/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#A0F532]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="pm-metric" className="block text-xs font-semibold text-zinc-200 mb-1">
+                3. Primary success metric &amp; Friday target:
+              </label>
+              <input
+                id="pm-metric"
+                type="text"
+                value={pmSuccessMetric}
+                onChange={(e) => setPmSuccessMetric(e.target.value)}
+                placeholder="e.g., Raise mobile RSVP completion from 9.0% to >= 18%"
+                className="w-full px-3 py-2 text-sm bg-[#1A1A1A] border border-white/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#A0F532]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="pm-guardrail" className="block text-xs font-semibold text-zinc-200 mb-1">
+                4. Guardrail metric &amp; organizer tradeoff:
+              </label>
+              <textarea
+                id="pm-guardrail"
+                rows={2}
+                value={pmGuardrail}
+                onChange={(e) => setPmGuardrail(e.target.value)}
+                placeholder="What prevents fake/duplicate RSVPs, and what do organizers give up temporarily?"
+                className="w-full px-3 py-2 text-sm bg-[#1A1A1A] border border-white/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#A0F532]"
+              />
+            </div>
+
+            {formError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 p-3 text-xs text-red-200 bg-red-950/60 border border-red-400/40 rounded-xl"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full px-5 py-3 text-xs font-bold uppercase tracking-wide text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] border-2 border-[#0B0B0B] shadow-[3px_3px_0px_0px_#5A9414] rounded-full transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {submitting ? 'Evaluating sprint plan...' : 'Submit Product Manager experiment'}
             </button>
           </form>
         </div>
@@ -948,7 +1262,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
             </div>
           </div>
 
-          {/* Reflection Card: Performance vs. Interest */}
+          {/* Reflection Card */}
           <div className="bg-[#E9FFCF] text-[#0B0B0B] border-2 border-[#0B0B0B] rounded-2xl p-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <form onSubmit={handleReflectionSubmit} className="lg:col-span-7 space-y-4">
               <div className="space-y-1">
@@ -979,10 +1293,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label
-                    htmlFor="reflect-difficult"
-                    className="block text-xs font-semibold text-[#0B0B0B] mb-1"
-                  >
+                  <label htmlFor="reflect-difficult" className="block text-xs font-semibold text-[#0B0B0B] mb-1">
                     What felt difficult or tedious?
                   </label>
                   <input
@@ -995,10 +1306,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label
-                    htmlFor="reflect-notes"
-                    className="block text-xs font-semibold text-[#0B0B0B] mb-1"
-                  >
+                  <label htmlFor="reflect-notes" className="block text-xs font-semibold text-[#0B0B0B] mb-1">
                     Personal takeaway (optional)
                   </label>
                   <input
@@ -1033,7 +1341,6 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
               </div>
             </form>
 
-            {/* Right: Separate Performance vs. Interest Readout */}
             <div className="lg:col-span-5 bg-white border-2 border-[#0B0B0B] rounded-xl p-4 space-y-3">
               <p className="text-xs font-bold uppercase tracking-wider text-zinc-700">
                 Performance vs. Interest (Kept Separate)

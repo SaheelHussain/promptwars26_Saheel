@@ -1,4 +1,15 @@
-export type RoleId = 'data_analyst' | 'ux_designer';
+export type CareerStage =
+  | 'class_10'
+  | 'intermediate'
+  | 'college'
+  | 'internship'
+  | 'dream_job';
+
+export type RoleId =
+  | 'data_analyst'
+  | 'ux_designer'
+  | 'software_engineer'
+  | 'product_manager';
 
 export type EvidenceLevel =
   | 'assessed_in_task'
@@ -17,6 +28,21 @@ export interface SkillDefinition {
   defaultNextGap: string;
 }
 
+export interface LearningResource {
+  title: string;
+  provider: string;
+  url: string;
+  cost: 'free' | 'under_30';
+  duration: string;
+}
+
+export interface ActivityKnowledgeCheck {
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
 export interface LearningActivity {
   id: string;
   title: string;
@@ -28,6 +54,9 @@ export interface LearningActivity {
   isCore: boolean;
   description: string;
   deliverable: string;
+  resources?: LearningResource[];
+  knowledgeCheck?: ActivityKnowledgeCheck;
+  isShowcaseProject?: boolean;
 }
 
 export interface StructuredFeedbackItem {
@@ -67,6 +96,20 @@ export interface UxSubmissionInput {
   tradeoffAnalysis: string;
 }
 
+export interface SweSubmissionInput {
+  selectedRootCauses: string[];
+  apiFixPlan: string;
+  statePreservationFix: string;
+  tradeoffAnalysis: string;
+}
+
+export interface PmSubmissionInput {
+  selectedInitiatives: string[];
+  sprintDecision: string;
+  successMetric: string;
+  guardrailAndTradeoff: string;
+}
+
 export interface ReflectionInput {
   enjoyed: EnjoymentChoice;
   feltDifficult: string;
@@ -76,7 +119,11 @@ export interface ReflectionInput {
 export interface ExperimentAssessment {
   roleId: RoleId;
   submittedAt: string;
-  rawInput: AnalystSubmissionInput | UxSubmissionInput;
+  rawInput:
+    | AnalystSubmissionInput
+    | UxSubmissionInput
+    | SweSubmissionInput
+    | PmSubmissionInput;
   deterministicResult?: DeterministicAnalystResult;
   aiSummary: string;
   rubricFeedback: StructuredFeedbackItem[];
@@ -104,6 +151,7 @@ export interface SkillEvidenceRecord {
 }
 
 export interface DiscoverProfile {
+  stage: CareerStage;
   interests: string[];
   experienceLevel: 'none' | 'class_projects' | 'club_or_internship';
   weeklyHours: number;
@@ -152,16 +200,71 @@ export interface OpportunityItem {
   title: string;
   organization: string;
   roleId: RoleId;
-  listingType: 'Demo Listing' | 'External Resource';
+  category: 'participation' | 'internship_job';
+  listingType: 'Hackathon / Sprint' | 'External Resource' | 'Campus Fellowship' | 'Internship / Role';
   locationOrFormat: string;
   timeCommitment: string;
+  weeklyHoursNeeded: number;
   url: string;
   linkCheckedAt: string;
   requiredSkillIds: string[];
   summary: string;
+  selectionFocus?: string;
+}
+
+export interface ShowcaseProject {
+  id: string;
+  activityId: string;
+  roleId: RoleId;
+  skillId: string;
+  title: string;
+  artifactUrl?: string;
+  summary: string;
+  submittedAt: string;
+  aiHeadline: string;
+  aiFeedback: string;
+  strengths: string[];
+  nextImprovement: string;
+}
+
+export interface IdentityNarrative {
+  headline: string;
+  bio: string;
+  proofBullets: string[];
+  generatedAt: string;
+}
+
+export interface AgentProposedAction {
+  type: 'update_constraints' | 'navigate' | 'start_experiment';
+  label: string;
+  targetRole?: RoleId;
+  weeklyHours?: number;
+  scopeMode?: 'full' | 'focused';
+  stage?: CareerStage;
+  view?: 'discover' | 'experiments' | 'career_map' | 'evidence' | 'opportunities';
+}
+
+export interface AgentResponse {
+  reply: string;
+  crossModuleInsight: string;
+  proposedAction?: AgentProposedAction | null;
+}
+
+export interface SelectionPrepQuestion {
+  question: string;
+  whyInterviewersAskThis: string;
+  targetGap: string;
+}
+
+export interface SelectionPrepCritique {
+  summary: string;
+  strengths: string[];
+  missingEvidenceToHighlight: string;
+  improvedAnswerOutline: string;
 }
 
 export interface WorkspaceState {
+  stage: CareerStage;
   profile: DiscoverProfile;
   targetRole: RoleId;
   weeklyHours: number;
@@ -170,6 +273,8 @@ export interface WorkspaceState {
   savedPausedActivityIds: string[];
   skillEvidence: Record<string, SkillEvidenceRecord>;
   experiments: Partial<Record<RoleId, ExperimentAssessment>>;
+  showcaseProjects: ShowcaseProject[];
+  identityNarrative: IdentityNarrative | null;
   currentPlan: PlanSnapshot;
   previousPlan: PlanSnapshot | null;
   lastPlanDiff: PlanDiff | null;

@@ -14,7 +14,7 @@ const NAV_ITEMS: { id: AppView; label: string }[] = [
   { id: 'discover', label: 'Discover' },
   { id: 'experiments', label: 'Experiments' },
   { id: 'career_map', label: 'Career Map' },
-  { id: 'evidence', label: 'Evidence' },
+  { id: 'evidence', label: 'Identity' },
   { id: 'opportunities', label: 'Opportunities' },
 ];
 

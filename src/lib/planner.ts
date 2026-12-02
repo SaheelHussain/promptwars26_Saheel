@@ -1,4 +1,4 @@
-import { ACTIVITIES, SKILL_BY_ID, SKILLS } from './catalog.ts';
+import { ACTIVITIES, ROLES, SKILL_BY_ID, SKILLS } from './catalog.ts';
 import type {
   EvidenceLevel,
   LearningActivity,
@@ -195,7 +195,8 @@ export function diffPlans(
 
     if (newSkillsRequired.length > 0) {
       const preview = newSkillsRequired.slice(0, 2).map((s) => s.name).join(' & ');
-      explanationLines.push(`${preview} ${newSkillsRequired.length > 2 ? 'and related UX skills are' : 'is'} now prioritized.`);
+      const roleLabel = ROLES[revised.targetRole]?.shortTitle ?? 'target';
+      explanationLines.push(`${preview} ${newSkillsRequired.length > 2 ? `and related ${roleLabel} skills are` : 'is'} now prioritized.`);
     }
 
     if (savedPausedActivities.length > 0) {

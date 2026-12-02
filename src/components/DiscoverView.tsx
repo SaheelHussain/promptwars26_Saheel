@@ -1,13 +1,24 @@
 import React, { useState } from 'react';
-import { ArrowRight, ArrowUpRight, Clock, BarChart3, Layout, AlertCircle } from 'lucide-react';
-import { ROLES } from '../lib/catalog';
-import type { DiscoverProfile, RoleId } from '../lib/types';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Clock,
+  BarChart3,
+  Layout,
+  Code2,
+  Briefcase,
+  AlertCircle,
+  Bot,
+} from 'lucide-react';
+import { CAREER_STAGES, ROLES } from '../lib/catalog';
+import type { CareerStage, DiscoverProfile, RoleId } from '../lib/types';
 
 const INTEREST_OPTIONS = [
   'Solving campus problems',
   'Understanding human behavior',
   'Working with numbers & spreadsheets',
   'Visual clarity & user interfaces',
+  'Debugging code & resilient APIs',
   'Communicating tradeoffs to teams',
 ];
 
@@ -15,14 +26,68 @@ interface DiscoverViewProps {
   profile: DiscoverProfile;
   onSaveDiscover: (nextProfile: Partial<DiscoverProfile>) => Promise<void>;
   onStartExperiment: (roleId: RoleId) => void;
+  onOpenAgent: () => void;
   hasCompletedAny: boolean;
 }
+
+const ROLE_CARDS: {
+  id: RoleId;
+  playNumber: string;
+  icon: React.ComponentType<{ className?: string }>;
+  featured: boolean;
+  defaultReason: string;
+  defaultSignal: string;
+  testsLine: string;
+}[] = [
+  {
+    id: 'data_analyst',
+    playNumber: 'Play 01',
+    icon: BarChart3,
+    featured: true,
+    defaultReason:
+      'Inspect 2,400 student registration visits, calculate where users drop off, and separate mobile friction from Instagram referral noise.',
+    defaultSignal: 'Does spotting hidden cohort confounders feel clear and energizing?',
+    testsLine: 'Funnel math · Data interpretation · Framing',
+  },
+  {
+    id: 'ux_designer',
+    playNumber: 'Play 02',
+    icon: Layout,
+    featured: false,
+    defaultReason:
+      'Audit the live broken CampusFest signup screen, pick the #1 fix to ship before Friday, and explain the organizer tradeoffs.',
+    defaultSignal: 'Do you enjoy simplifying messy screens while balancing real team limits?',
+    testsLine: 'Interface audit · Prioritization · Tradeoffs',
+  },
+  {
+    id: 'software_engineer',
+    playNumber: 'Play 03',
+    icon: Code2,
+    featured: false,
+    defaultReason:
+      'Read the buggy RSVP endpoint and client submit handler, pinpoint why retries wipe user inputs, and propose an idempotent fix.',
+    defaultSignal: 'Do you enjoy tracing HTTP failures and hardening edge-case state?',
+    testsLine: 'API debugging · State resilience · Framing',
+  },
+  {
+    id: 'product_manager',
+    playNumber: 'Play 04',
+    icon: Briefcase,
+    featured: false,
+    defaultReason:
+      'Synthesize the data, UX, and dev constraints to scope a 48-hour CampusFest turnaround with clear success and guardrail metrics.',
+    defaultSignal: 'Does cutting scope and aligning metrics across teams feel natural?',
+    testsLine: 'Sprint scoping · Guardrail metrics · Tradeoffs',
+  },
+];
 
 export const DiscoverView: React.FC<DiscoverViewProps> = ({
   profile,
   onSaveDiscover,
   onStartExperiment,
+  onOpenAgent,
 }) => {
+  const [stage, setStage] = useState<CareerStage>(profile.stage ?? 'college');
   const [interests, setInterests] = useState<string[]>(profile.interests);
   const [experienceLevel, setExperienceLevel] = useState<DiscoverProfile['experienceLevel']>(
     profile.experienceLevel
@@ -51,6 +116,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     setSubmitting(true);
     try {
       await onSaveDiscover({
+        stage,
         interests,
         experienceLevel,
         weeklyHours,
@@ -64,19 +130,18 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     }
   };
 
-  const dataRec = profile.recommendations?.find((r) => r.roleId === 'data_analyst');
-  const uxRec = profile.recommendations?.find((r) => r.roleId === 'ux_designer');
+  const activeStageMeta = CAREER_STAGES.find((s) => s.id === stage) ?? CAREER_STAGES[2];
 
   return (
-    <div className="space-y-12">
-      {/* Free Agency-Inspired Hero Section on #0B0B0B Dark Canvas */}
-      <section className="pt-4 sm:pt-8 pb-4 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+    <div className="space-y-10">
+      {/* Hero Section */}
+      <section className="pt-2 sm:pt-6 pb-2 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-9 space-y-6">
           <p className="text-xs font-medium text-zinc-400">
-            College career OS · Data Analyst &amp; UX Designer · Same campus problem
+            {activeStageMeta.label} Career OS · 4 Real Career Lenses · Same Campus Problem
           </p>
 
-          <h1 className="font-display text-4xl sm:text-5xl lg:text-[64px] tracking-tight text-white leading-[1.03] uppercase text-balance">
+          <h1 className="font-display text-4xl sm:text-5xl lg:text-[60px] tracking-tight text-white leading-[1.04] uppercase text-balance">
             TRY THE WORK.{' '}
             <span className="inline-block bg-[#A0F532] text-[#0B0B0B] px-3 py-0.5 rounded-xl">
               DISCOVER
@@ -85,30 +150,36 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </h1>
 
           <p className="text-base sm:text-lg text-zinc-300 leading-relaxed max-w-2xl">
-            Stop guessing a career from personality quizzes. Test two 8-minute work samples on a
-            real campus problem, build verified evidence, and pivot without losing progress.
+            From Class 10 exploration to your dream job—stop guessing from personality quizzes. Test
+            8-minute work samples across Data, UX, Engineering, and Product on one real problem.
           </p>
 
-          <div className="pt-2 flex flex-wrap items-center gap-5">
+          <div className="pt-2 flex flex-wrap items-center gap-4">
             <button
               type="button"
               onClick={() => onStartExperiment('data_analyst')}
-              className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-bold uppercase tracking-wide text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-full border-2 border-[#0B0B0B] shadow-[4px_4px_0px_0px_#5A9414] transition-transform active:translate-y-0.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A0F532]"
+              className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-bold uppercase tracking-wide text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-full border-2 border-[#0B0B0B] shadow-[4px_4px_0px_0px_#5A9414] transition-transform active:translate-y-0.5 cursor-pointer whitespace-nowrap"
             >
               Try your first career experiment
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
             </button>
-            <span className="text-xs text-zinc-400">
-              Scenario: &ldquo;Students keep abandoning your college&rsquo;s event-registration website.&rdquo;
-            </span>
+
+            <button
+              type="button"
+              onClick={onOpenAgent}
+              className="inline-flex items-center gap-2 px-5 py-3.5 text-sm font-semibold text-white bg-[#141414] hover:bg-[#1E1E1E] border border-white/20 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Bot className="w-4 h-4 text-[#A0F532]" aria-hidden="true" />
+              Ask AI Career Agent
+            </button>
           </div>
         </div>
 
-        {/* Bold Circular Stamp Badge (Free Agency visual motif) */}
+        {/* Circular Stamp Badge */}
         <div className="lg:col-span-3 hidden lg:flex justify-end">
           <div
             aria-hidden="true"
-            className="relative w-48 h-48 rounded-full bg-[#A0F532] border-2 border-[#0B0B0B] shadow-[5px_5px_0px_0px_#5A9414] flex items-center justify-center"
+            className="relative w-44 h-44 rounded-full bg-[#A0F532] border-2 border-[#0B0B0B] shadow-[5px_5px_0px_0px_#5A9414] flex items-center justify-center"
           >
             <svg viewBox="0 0 200 200" className="w-full h-full spin-slow">
               <defs>
@@ -130,7 +201,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               </text>
             </svg>
             <div className="absolute inset-8 rounded-full bg-[#0B0B0B] border-2 border-[#0B0B0B] flex items-center justify-center">
-              <svg viewBox="0 0 64 64" className="w-12 h-12" fill="none">
+              <svg viewBox="0 0 64 64" className="w-11 h-11" fill="none">
                 <path
                   d="M32 52V32M32 32L18 16M32 32L46 16M18 16H27M18 16V25M46 16H37M46 16V25"
                   stroke="#A0F532"
@@ -144,14 +215,55 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       </section>
 
-      {/* Mint-Cream Contrast Section (#E9FFCF) — Constraints + Two Experiment Plays */}
+      {/* Stage Journey Bar (Class 10 -> Intermediate -> College -> Internship -> Dream Job) */}
+      <section className="bg-[#141414] border border-white/15 rounded-2xl p-5 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-bold text-white">Your Current Stage on the Career Journey</h2>
+          <span className="text-xs text-zinc-400">{activeStageMeta.guidanceNote}</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {CAREER_STAGES.map((item, idx) => {
+            const active = stage === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setStage(item.id)}
+                className={`text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#A0F532] border-[#0B0B0B] text-[#0B0B0B]'
+                    : 'bg-[#1A1A1A] border-white/15 text-zinc-200 hover:bg-[#222222]'
+                }`}
+              >
+                <p
+                  className={`text-[11px] font-mono tabular-nums ${
+                    active ? 'text-[#0B0B0B]/75 font-bold' : 'text-zinc-400'
+                  }`}
+                >
+                  0{idx + 1}.
+                </p>
+                <p className="text-xs font-bold truncate">{item.label}</p>
+                <p
+                  className={`text-[11px] truncate ${
+                    active ? 'text-[#0B0B0B]/80' : 'text-zinc-400'
+                  }`}
+                >
+                  {item.subtitle}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Mint-Cream Contrast Section — Constraints + 4 Experiment Plays */}
       <section className="bg-[#E9FFCF] text-[#0B0B0B] rounded-3xl border-2 border-[#A0F532] p-6 sm:p-10 space-y-8">
         <div className="space-y-1.5 max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-zinc-700">
             01. Start here · Zero guesswork
           </p>
           <h2 className="font-display text-2xl sm:text-4xl uppercase tracking-tight text-[#0B0B0B] leading-tight">
-            Two ways to test the work.{' '}
+            Four ways to test the work.{' '}
             <span className="inline-block bg-[#A0F532] px-2.5 py-0.5 rounded-lg">
               One shared problem.
             </span>
@@ -168,7 +280,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             <div className="space-y-1 border-b border-zinc-200 pb-3">
               <h3 className="text-base font-bold text-[#0B0B0B]">Your current life constraints</h3>
               <p className="text-xs text-zinc-600">
-                Tailors your experiment signals and sizes your weekly plan honestly.
+                Tailors experiment guidance to {activeStageMeta.label} and sizes your weekly plan honestly.
               </p>
             </div>
 
@@ -252,21 +364,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 id="discover-hours"
                 type="range"
                 min={2}
-                max={15}
+                max={20}
                 step={1}
                 value={weeklyHours}
                 onChange={(e) => setWeeklyHours(Number(e.target.value))}
-                aria-describedby="discover-hours-output"
                 className="w-full accent-[#0B0B0B] cursor-pointer"
               />
-              <output
-                id="discover-hours-output"
-                htmlFor="discover-hours"
-                className="sr-only"
-                aria-live="polite"
-              >
-                {weeklyHours} hours per week
-              </output>
             </div>
 
             <div>
@@ -278,7 +381,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 rows={2}
                 value={goalStatement}
                 onChange={(e) => setGoalStatement(e.target.value)}
-                placeholder="Not sure if I prefer numbers or screen design..."
+                placeholder="Not sure if I prefer numbers, screens, code, or product scoping..."
                 className="w-full px-3 py-2 text-xs bg-white border-2 border-zinc-300 rounded-xl text-[#0B0B0B] placeholder:text-zinc-400 focus:outline-none focus:border-[#0B0B0B]"
               />
             </div>
@@ -298,112 +401,69 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               disabled={submitting}
               className="w-full px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white bg-[#0B0B0B] hover:bg-zinc-800 rounded-full transition-colors cursor-pointer disabled:opacity-50"
             >
-              {submitting ? 'Updating reasons...' : 'Update constraints & get reasons'}
+              {submitting ? 'Tailoring all 4 tracks...' : 'Update stage & get AI reasons'}
             </button>
           </form>
 
-          {/* Right: Play 01 (Lime) & Play 02 (White) Experiment Cards */}
-          <div className="lg:col-span-7 space-y-4">
-            {/* Experiment 01: Data Analyst (Electric Lime Card) */}
-            <article className="bg-[#A0F532] text-[#0B0B0B] border-2 border-[#0B0B0B] rounded-2xl shadow-[4px_4px_0px_0px_#0B0B0B] p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                  <BarChart3 className="w-4 h-4" aria-hidden="true" />
-                  <span>Play 01 · Data Analyst</span>
-                </div>
-                <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold tabular-nums">
-                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                  {ROLES.data_analyst.experimentDuration} · Free
-                </span>
-              </div>
-
-              <h3 className="font-display text-2xl uppercase tracking-tight leading-snug">
-                {ROLES.data_analyst.experimentTitle}
-              </h3>
-
-              <p className="text-sm text-[#0B0B0B]/85 leading-relaxed">
-                {dataRec
-                  ? dataRec.reason
-                  : `Inspect 2,400 student registration visits, calculate where users drop off, and separate mobile friction from Instagram referral noise.`}
-              </p>
-
-              <p className="text-xs font-medium text-[#0B0B0B]/80">
-                Watch for:{' '}
-                <span className="font-semibold text-[#0B0B0B]">
-                  {dataRec
-                    ? dataRec.firstSignalToWatch
-                    : 'Does spotting hidden cohort confounders feel clear and energizing?'}
-                </span>
-              </p>
-
-              <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs font-medium text-[#0B0B0B]/80">
-                  Tests: Funnel math · Data interpretation · Framing
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onStartExperiment('data_analyst')}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-white bg-[#0B0B0B] hover:bg-zinc-800 rounded-full transition-colors whitespace-nowrap cursor-pointer"
+          {/* Right: 4 Career Play Cards */}
+          <div className="lg:col-span-7 grid grid-cols-1 gap-4">
+            {ROLE_CARDS.map((card) => {
+              const role = ROLES[card.id];
+              const rec = profile.recommendations?.find((r) => r.roleId === card.id);
+              const Icon = card.icon;
+              return (
+                <article
+                  key={card.id}
+                  className={`${
+                    card.featured ? 'bg-[#A0F532]' : 'bg-white'
+                  } text-[#0B0B0B] border-2 border-[#0B0B0B] rounded-2xl shadow-[4px_4px_0px_0px_#0B0B0B] p-5 space-y-3`}
                 >
-                  Try Data Analyst task
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </article>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        {card.playNumber} · {role.title}
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold tabular-nums">
+                      <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                      {role.experimentDuration} · Free
+                    </span>
+                  </div>
 
-            {/* Dashed OR separator (Free Agency motif) */}
-            <div className="flex justify-center">
-              <span className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-dashed border-[#0B0B0B]/50 text-[11px] font-bold text-[#0B0B0B]">
-                OR
-              </span>
-            </div>
+                  <h3 className="font-display text-xl uppercase tracking-tight leading-snug">
+                    {role.experimentTitle}
+                  </h3>
 
-            {/* Experiment 02: UX Designer (Crisp White Card) */}
-            <article className="bg-white text-[#0B0B0B] border-2 border-[#0B0B0B] rounded-2xl shadow-[4px_4px_0px_0px_#0B0B0B] p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                  <Layout className="w-4 h-4" aria-hidden="true" />
-                  <span>Play 02 · UX Designer</span>
-                </div>
-                <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold tabular-nums">
-                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                  {ROLES.ux_designer.experimentDuration} · Free
-                </span>
-              </div>
+                  <p className="text-sm text-[#0B0B0B]/85 leading-relaxed">
+                    {rec ? rec.reason : card.defaultReason}
+                  </p>
 
-              <h3 className="font-display text-2xl uppercase tracking-tight leading-snug">
-                {ROLES.ux_designer.experimentTitle}
-              </h3>
+                  <p className="text-xs font-medium text-[#0B0B0B]/80">
+                    Watch for:{' '}
+                    <span className="font-semibold text-[#0B0B0B]">
+                      {rec ? rec.firstSignalToWatch : card.defaultSignal}
+                    </span>
+                  </p>
 
-              <p className="text-sm text-zinc-700 leading-relaxed">
-                {uxRec
-                  ? uxRec.reason
-                  : `Audit the live broken CampusFest signup screen, pick the #1 fix to ship before Friday, and explain the organizer tradeoffs.`}
-              </p>
-
-              <p className="text-xs font-medium text-zinc-600">
-                Watch for:{' '}
-                <span className="font-semibold text-[#0B0B0B]">
-                  {uxRec
-                    ? uxRec.firstSignalToWatch
-                    : 'Do you enjoy simplifying messy screens while balancing real team limits?'}
-                </span>
-              </p>
-
-              <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs font-medium text-zinc-600">
-                  Tests: Interface audit · Prioritization · Tradeoffs
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onStartExperiment('ux_designer')}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] border-2 border-[#0B0B0B] rounded-full transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  Try UX Designer task
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </article>
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-[#0B0B0B]/75">{card.testsLine}</span>
+                    <button
+                      type="button"
+                      onClick={() => onStartExperiment(card.id)}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-full transition-colors whitespace-nowrap cursor-pointer ${
+                        card.featured
+                          ? 'text-white bg-[#0B0B0B] hover:bg-zinc-800'
+                          : 'text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] border-2 border-[#0B0B0B]'
+                      }`}
+                    >
+                      Try {role.shortTitle} task
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>

@@ -3,24 +3,64 @@ import express from 'express';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { evaluateAnalystNumbers } from './src/lib/analystCheck.ts';
-import { SKILL_BY_ID } from './src/lib/catalog.ts';
+import { ACTIVITIES, OPPORTUNITIES, SKILL_BY_ID } from './src/lib/catalog.ts';
 import { buildCareerPlan, diffPlans } from './src/lib/planner.ts';
 import type {
   AnalystSubmissionInput,
+  CareerStage,
   DiscoverProfile,
   ExperimentAssessment,
+  PmSubmissionInput,
   ReflectionInput,
   RoleId,
+  ShowcaseProject,
+  SweSubmissionInput,
   UxSubmissionInput,
+  WorkspaceState,
 } from './src/lib/types.ts';
 import {
   evaluateAnalystSubmissionWithAI,
+  evaluatePmSubmissionWithAI,
+  evaluateSelectionAnswerWithAI,
+  evaluateShowcaseProjectWithAI,
+  evaluateSweSubmissionWithAI,
   evaluateUxSubmissionWithAI,
   generateDiscoverReasons,
+  generateIdentityNarrativeWithAI,
+  generateSelectionQuestionWithAI,
+  runCareerAgentWithAI,
 } from './src/server/ai.ts';
-import { loadWorkspaceState, resetWorkspaceState, saveWorkspaceState } from './src/server/store.ts';
+import {
+  loadWorkspaceState,
+  normalizeWorkspaceState,
+  resetWorkspaceState,
+  saveWorkspaceState,
+} from './src/server/store.ts';
 
 dotenv.config();
+
+const VALID_ROLES: RoleId[] = [
+  'data_analyst',
+  'ux_designer',
+  'software_engineer',
+  'product_manager',
+];
+
+const VALID_STAGES: CareerStage[] = [
+  'class_10',
+  'intermediate',
+  'college',
+  'internship',
+  'dream_job',
+];
+
+function isValidRole(role: unknown): role is RoleId {
+  return typeof role === 'string' && VALID_ROLES.includes(role as RoleId);
+}
+
+function isValidStage(stage: unknown): stage is CareerStage {
+  return typeof stage === 'string' && VALID_STAGES.includes(stage as CareerStage);
+}
 
 export const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -32,9 +72,8 @@ function getWorkspaceId(req: express.Request, res: express.Response): string {
     .find((part) => part.startsWith('fork_workspace='))
     ?.slice('fork_workspace='.length);
 
-  const workspaceId = cookie && /^[a-zA-Z0-9_-]{16,128}$/.test(cookie)
-    ? cookie
-    : randomUUID();
+  const workspaceId =
+    cookie && /^[a-zA-Z0-9_-]{16,128}$/.test(cookie) ? cookie : randomUUID();
 
   if (workspaceId !== cookie) {
     res.setHeader(
@@ -53,457 +92,827 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-  // Load workspace state
-  app.get('/api/state', (req, res) => {
-    const state = loadWorkspaceState(getWorkspaceId(req, res));
-    res.json(state);
-  });
+// Load workspace state
+app.get('/api/state', (req, res) => {
+  const state = loadWorkspaceState(getWorkspaceId(req, res));
+  res.json(state);
+});
 
-  // Reset workspace state cleanly for demo/testing
-  app.post('/api/reset', (req, res) => {
-    const state = resetWorkspaceState(getWorkspaceId(req, res));
-    res.json(state);
-  });
+// Hydrate server workspace from Firestore-synced client state
+app.post('/api/workspace/hydrate', (req, res) => {
+  const incoming = req.body as Partial<WorkspaceState>;
+  const normalized = normalizeWorkspaceState(incoming ?? {});
+  saveWorkspaceState(getWorkspaceId(req, res), normalized);
+  res.json(normalized);
+});
 
-  // Discover: save student constraints & generate experiment recommendations with Gemini
-  app.post('/api/discover', async (req, res) => {
-    try {
-      const body = req.body as Partial<DiscoverProfile>;
-      const weeklyHours = Number(body.weeklyHours);
-      if (!Number.isFinite(weeklyHours) || weeklyHours < 1 || weeklyHours > 40) {
-        res.status(400).json({ error: 'Weekly hours must be between 1 and 40.' });
-        return;
-      }
+// Reset workspace state cleanly for demo/testing
+app.post('/api/reset', (req, res) => {
+  const state = resetWorkspaceState(getWorkspaceId(req, res));
+  res.json(state);
+});
 
-      const state = loadWorkspaceState(getWorkspaceId(req, res));
-      const updatedProfile: DiscoverProfile = {
-        interests: Array.isArray(body.interests) ? body.interests.map(String) : state.profile.interests,
-        experienceLevel: body.experienceLevel ?? state.profile.experienceLevel,
-        weeklyHours,
-        monthlyBudget: body.monthlyBudget ?? state.profile.monthlyBudget,
-        goalStatement: String(body.goalStatement ?? '').trim(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      const recommendations = await generateDiscoverReasons(updatedProfile);
-      updatedProfile.recommendations = recommendations;
-
-      const originalPlan = state.currentPlan;
-      const revisedPlan = buildCareerPlan({
-        targetRole: state.targetRole,
-        weeklyHours,
-        scopeMode: state.scopeMode,
-        completedActivityIds: state.completedActivityIds,
-        skillEvidence: state.skillEvidence,
-      });
-
-      const nextState = {
-        ...state,
-        profile: updatedProfile,
-        weeklyHours,
-        previousPlan: originalPlan,
-        currentPlan: revisedPlan,
-        lastPlanDiff:
-          originalPlan.weeklyHours !== revisedPlan.weeklyHours
-            ? diffPlans(originalPlan, revisedPlan, state.skillEvidence)
-            : state.lastPlanDiff,
-      };
-
-      saveWorkspaceState(getWorkspaceId(req, res), nextState);
-      res.json(nextState);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to generate Discover recommendations.';
-      console.error('POST /api/discover error:', err);
-      res.status(502).json({ error: message });
-    }
-  });
-
-  // Data Analyst Experiment submission (deterministic math + Gemini rubric feedback)
-  app.post('/api/experiments/analyst/submit', async (req, res) => {
-    try {
-      const input = req.body as AnalystSubmissionInput;
-      if (
-        !input?.largestDropoffStage?.trim() ||
-        !input?.largestDropoffPercent?.trim() ||
-        !input?.overallConversionPercent?.trim() ||
-        !input?.mobileConversionPercent?.trim() ||
-        !input?.explanation?.trim()
-      ) {
-        res.status(400).json({ error: 'Please fill in all numerical answers and your written explanation.' });
-        return;
-      }
-
-      const deterministic = evaluateAnalystNumbers(input);
-      const aiEval = await evaluateAnalystSubmissionWithAI(input, deterministic);
-
-      const state = loadWorkspaceState(getWorkspaceId(req, res));
-      const now = new Date().toISOString();
-      const completedIds = Array.from(new Set([...state.completedActivityIds, 'da_experiment_funnel']));
-
-      const funnelPassed =
-        deterministic.checks.find((c) => c.id === 'largest_stage')?.passed &&
-        deterministic.checks.find((c) => c.id === 'dropoff_pct')?.passed &&
-        deterministic.checks.find((c) => c.id === 'overall_conversion')?.passed;
-
-      const updatedEvidence = { ...state.skillEvidence };
-
-      updatedEvidence.funnel_calculation = {
-        skillId: 'funnel_calculation',
-        level: deterministic.passedCount >= 3 ? 'assessed_in_task' : 'practised',
-        headline: `Scored ${deterministic.passedCount}/${deterministic.totalCount} deterministic funnel checks.`,
-        evidenceNote: `Submitted stage "${input.largestDropoffStage}", drop-off "${input.largestDropoffPercent}", overall "${input.overallConversionPercent}", mobile "${input.mobileConversionPercent}".`,
-        nextGap:
-          deterministic.passedCount === 4
-            ? 'Segmenting multi-week retention cohorts in SQL'
-            : 'Re-checking denominator selection for stage-to-stage vs. landing-page percentages',
-        sourceRole: 'data_analyst',
-        updatedAt: now,
-        deterministicChecks: deterministic.checks,
-      };
-
-      updatedEvidence.data_interpretation = {
-        skillId: 'data_interpretation',
-        level: funnelPassed ? 'assessed_in_task' : 'practised',
-        headline: aiEval.dataInterpretationHeadline,
-        evidenceNote: 'Demonstrated in CampusFest funnel diagnosis calculation & written explanation.',
-        nextGap: aiEval.dataInterpretationNextGap,
-        sourceRole: 'data_analyst',
-        updatedAt: now,
-        supportingQuotes: aiEval.rubricFeedback.slice(0, 1),
-        rawSubmissionSummary: input.explanation,
-      };
-
-      updatedEvidence.assumption_checking = {
-        skillId: 'assumption_checking',
-        level: 'assessed_in_task',
-        headline: 'Evaluated on confounding variables (mobile vs. referral channel).',
-        evidenceNote: 'Reviewed written explanation against channel/device breakdown.',
-        nextGap: aiEval.assumptionNextGap,
-        sourceRole: 'data_analyst',
-        updatedAt: now,
-        supportingQuotes: aiEval.rubricFeedback.slice(1, 2),
-        rawSubmissionSummary: input.explanation,
-      };
-
-      updatedEvidence.problem_framing = {
-        skillId: 'problem_framing',
-        level: 'assessed_in_task',
-        headline: aiEval.framingHeadline,
-        evidenceNote: 'Transferable skill evidenced in Data Analyst experiment; carries forward to UX Design.',
-        nextGap: SKILL_BY_ID.problem_framing.defaultNextGap,
-        sourceRole: 'data_analyst',
-        updatedAt: now,
-        supportingQuotes: aiEval.rubricFeedback.slice(2, 3),
-        rawSubmissionSummary: input.explanation,
-      };
-
-      const assessment: ExperimentAssessment = {
-        roleId: 'data_analyst',
-        submittedAt: now,
-        rawInput: input,
-        deterministicResult: deterministic,
-        aiSummary: aiEval.summary,
-        rubricFeedback: aiEval.rubricFeedback,
-        assessedSkills: [
-          {
-            skillId: 'funnel_calculation',
-            level: updatedEvidence.funnel_calculation.level,
-            headline: updatedEvidence.funnel_calculation.headline,
-            evidenceNote: updatedEvidence.funnel_calculation.evidenceNote,
-            nextGap: updatedEvidence.funnel_calculation.nextGap,
-          },
-          {
-            skillId: 'data_interpretation',
-            level: updatedEvidence.data_interpretation.level,
-            headline: updatedEvidence.data_interpretation.headline,
-            evidenceNote: updatedEvidence.data_interpretation.evidenceNote,
-            nextGap: updatedEvidence.data_interpretation.nextGap,
-          },
-          {
-            skillId: 'problem_framing',
-            level: updatedEvidence.problem_framing.level,
-            headline: updatedEvidence.problem_framing.headline,
-            evidenceNote: updatedEvidence.problem_framing.evidenceNote,
-            nextGap: updatedEvidence.problem_framing.nextGap,
-          },
-        ],
-        reflection: state.experiments.data_analyst?.reflection,
-      };
-
-      const updatedPlan = buildCareerPlan({
-        targetRole: state.targetRole,
-        weeklyHours: state.weeklyHours,
-        scopeMode: state.scopeMode,
-        completedActivityIds: completedIds,
-        skillEvidence: updatedEvidence,
-      });
-
-      const nextState = {
-        ...state,
-        completedActivityIds: completedIds,
-        skillEvidence: updatedEvidence,
-        experiments: {
-          ...state.experiments,
-          data_analyst: assessment,
-        },
-        currentPlan: updatedPlan,
-      };
-
-      saveWorkspaceState(getWorkspaceId(req, res), nextState);
-      res.json(nextState);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to evaluate Data Analyst submission.';
-      console.error('POST /api/experiments/analyst/submit error:', err);
-      res.status(502).json({ error: message });
-    }
-  });
-
-  // UX Designer Experiment submission (Gemini structured usability/prioritization/tradeoff feedback)
-  app.post('/api/experiments/ux/submit', async (req, res) => {
-    try {
-      const input = req.body as UxSubmissionInput;
-      if (
-        !Array.isArray(input?.topIssues) ||
-        input.topIssues.length === 0 ||
-        !input?.prioritizedChange?.trim() ||
-        !input?.usabilityReasoning?.trim() ||
-        !input?.tradeoffAnalysis?.trim()
-      ) {
-        res.status(400).json({
-          error: 'Please select at least one screen issue and fill in your prioritization, reasoning, and tradeoff analysis.',
-        });
-        return;
-      }
-
-      const aiEval = await evaluateUxSubmissionWithAI(input);
-      const state = loadWorkspaceState(getWorkspaceId(req, res));
-      const now = new Date().toISOString();
-      const completedIds = Array.from(new Set([...state.completedActivityIds, 'ux_experiment_audit']));
-
-      const updatedEvidence = { ...state.skillEvidence };
-
-      updatedEvidence.interface_evaluation = {
-        skillId: 'interface_evaluation',
-        level: 'assessed_in_task',
-        headline: aiEval.interfaceEvalHeadline,
-        evidenceNote: `Identified ${input.topIssues.length} screen friction points and proposed "${input.prioritizedChange.slice(0, 90)}".`,
-        nextGap: aiEval.interfaceEvalNextGap,
-        sourceRole: 'ux_designer',
-        updatedAt: now,
-        supportingQuotes: aiEval.rubricFeedback.slice(0, 2),
-        rawSubmissionSummary: input.usabilityReasoning,
-      };
-
-      updatedEvidence.tradeoff_communication = {
-        skillId: 'tradeoff_communication',
-        level: 'assessed_in_task',
-        headline: aiEval.tradeoffHeadline,
-        evidenceNote: 'Transferable skill evidenced in UX prioritization & tradeoff evaluation.',
-        nextGap: SKILL_BY_ID.tradeoff_communication.defaultNextGap,
-        sourceRole: 'ux_designer',
-        updatedAt: now,
-        supportingQuotes: aiEval.rubricFeedback.slice(2, 3),
-        rawSubmissionSummary: input.tradeoffAnalysis,
-      };
-
-      updatedEvidence.problem_framing = {
-        skillId: 'problem_framing',
-        level: 'assessed_in_task',
-        headline: aiEval.framingHeadline,
-        evidenceNote: 'Evidenced across CampusFest UX screen audit; transfers to Data Analysis.',
-        nextGap: SKILL_BY_ID.problem_framing.defaultNextGap,
-        sourceRole: 'ux_designer',
-        updatedAt: now,
-        supportingQuotes: aiEval.rubricFeedback.slice(0, 1),
-        rawSubmissionSummary: input.usabilityReasoning,
-      };
-
-      const assessment: ExperimentAssessment = {
-        roleId: 'ux_designer',
-        submittedAt: now,
-        rawInput: input,
-        aiSummary: aiEval.summary,
-        rubricFeedback: aiEval.rubricFeedback,
-        assessedSkills: [
-          {
-            skillId: 'interface_evaluation',
-            level: updatedEvidence.interface_evaluation.level,
-            headline: updatedEvidence.interface_evaluation.headline,
-            evidenceNote: updatedEvidence.interface_evaluation.evidenceNote,
-            nextGap: updatedEvidence.interface_evaluation.nextGap,
-          },
-          {
-            skillId: 'tradeoff_communication',
-            level: updatedEvidence.tradeoff_communication.level,
-            headline: updatedEvidence.tradeoff_communication.headline,
-            evidenceNote: updatedEvidence.tradeoff_communication.evidenceNote,
-            nextGap: updatedEvidence.tradeoff_communication.nextGap,
-          },
-          {
-            skillId: 'problem_framing',
-            level: updatedEvidence.problem_framing.level,
-            headline: updatedEvidence.problem_framing.headline,
-            evidenceNote: updatedEvidence.problem_framing.evidenceNote,
-            nextGap: updatedEvidence.problem_framing.nextGap,
-          },
-        ],
-        reflection: state.experiments.ux_designer?.reflection,
-      };
-
-      const updatedPlan = buildCareerPlan({
-        targetRole: state.targetRole,
-        weeklyHours: state.weeklyHours,
-        scopeMode: state.scopeMode,
-        completedActivityIds: completedIds,
-        skillEvidence: updatedEvidence,
-      });
-
-      const nextState = {
-        ...state,
-        completedActivityIds: completedIds,
-        skillEvidence: updatedEvidence,
-        experiments: {
-          ...state.experiments,
-          ux_designer: assessment,
-        },
-        currentPlan: updatedPlan,
-      };
-
-      saveWorkspaceState(getWorkspaceId(req, res), nextState);
-      res.json(nextState);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to evaluate UX submission.';
-      console.error('POST /api/experiments/ux/submit error:', err);
-      res.status(502).json({ error: message });
-    }
-  });
-
-  // Reflection: record enjoyment separately from performance
-  app.post('/api/experiments/:roleId/reflect', (req, res) => {
-    const roleId = req.params.roleId as RoleId;
-    if (roleId !== 'data_analyst' && roleId !== 'ux_designer') {
-      res.status(400).json({ error: 'Invalid role ID.' });
-      return;
-    }
-
-    const body = req.body as ReflectionInput;
-    if (!body?.enjoyed || !['yes', 'somewhat', 'no'].includes(body.enjoyed)) {
-      res.status(400).json({ error: 'Please select whether you enjoyed this work.' });
+// Discover: save stage & constraints & generate recommendations across all 4 roles
+app.post('/api/discover', async (req, res) => {
+  try {
+    const body = req.body as Partial<DiscoverProfile>;
+    const weeklyHours = Number(body.weeklyHours);
+    if (!Number.isFinite(weeklyHours) || weeklyHours < 1 || weeklyHours > 40) {
+      res.status(400).json({ error: 'Weekly hours must be between 1 and 40.' });
       return;
     }
 
     const state = loadWorkspaceState(getWorkspaceId(req, res));
-    const existing = state.experiments[roleId];
-    if (!existing) {
-      res.status(400).json({ error: 'Complete and submit the experiment before recording a reflection.' });
-      return;
-    }
-
-    const updated = {
-      ...state,
-      experiments: {
-        ...state.experiments,
-        [roleId]: {
-          ...existing,
-          reflection: {
-            enjoyed: body.enjoyed,
-            feltDifficult: String(body.feltDifficult ?? '').trim(),
-            notes: String(body.notes ?? '').trim(),
-            recordedAt: new Date().toISOString(),
-          },
-        },
-      },
+    const nextStage = isValidStage(body.stage) ? body.stage : state.stage;
+    const updatedProfile: DiscoverProfile = {
+      stage: nextStage,
+      interests: Array.isArray(body.interests)
+        ? body.interests.map(String)
+        : state.profile.interests,
+      experienceLevel: body.experienceLevel ?? state.profile.experienceLevel,
+      weeklyHours,
+      monthlyBudget: body.monthlyBudget ?? state.profile.monthlyBudget,
+      goalStatement: String(body.goalStatement ?? '').trim(),
+      updatedAt: new Date().toISOString(),
     };
 
-    saveWorkspaceState(getWorkspaceId(req, res), updated);
-    res.json(updated);
-  });
-
-  // Career Map "What if?" Planner: change destination, weekly hours, or scope mode
-  app.post('/api/plan/constraints', (req, res) => {
-    const body = req.body as {
-      targetRole?: RoleId;
-      weeklyHours?: number;
-      scopeMode?: 'full' | 'focused';
-    };
-
-    const state = loadWorkspaceState(getWorkspaceId(req, res));
-    const nextRole =
-      body.targetRole === 'data_analyst' || body.targetRole === 'ux_designer'
-        ? body.targetRole
-        : state.targetRole;
-    const nextHours =
-      typeof body.weeklyHours === 'number' && Number.isFinite(body.weeklyHours)
-        ? Math.max(1, Math.min(40, Math.round(body.weeklyHours)))
-        : state.weeklyHours;
-    const nextScope =
-      body.scopeMode === 'full' || body.scopeMode === 'focused' ? body.scopeMode : state.scopeMode;
+    const recommendations = await generateDiscoverReasons(updatedProfile);
+    updatedProfile.recommendations = recommendations;
 
     const originalPlan = state.currentPlan;
     const revisedPlan = buildCareerPlan({
-      targetRole: nextRole,
-      weeklyHours: nextHours,
-      scopeMode: nextScope,
+      targetRole: state.targetRole,
+      weeklyHours,
+      scopeMode: state.scopeMode,
       completedActivityIds: state.completedActivityIds,
       skillEvidence: state.skillEvidence,
     });
 
-    const planDiff = diffPlans(originalPlan, revisedPlan, state.skillEvidence);
-    const pausedIds = Array.from(
-      new Set([
-        ...state.savedPausedActivityIds,
-        ...planDiff.savedPausedActivities.map((a) => a.id),
-      ])
-    ).filter((id) => !revisedPlan.activities.some((a) => a.id === id));
-
-    const nextState = {
+    const nextState: WorkspaceState = {
       ...state,
-      targetRole: nextRole,
-      weeklyHours: nextHours,
-      scopeMode: nextScope,
-      savedPausedActivityIds: pausedIds,
+      stage: nextStage,
+      profile: updatedProfile,
+      weeklyHours,
       previousPlan: originalPlan,
       currentPlan: revisedPlan,
-      lastPlanDiff: planDiff,
+      lastPlanDiff:
+        originalPlan.weeklyHours !== revisedPlan.weeklyHours
+          ? diffPlans(originalPlan, revisedPlan, state.skillEvidence)
+          : state.lastPlanDiff,
     };
 
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
-  });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Failed to generate Discover recommendations.';
+    console.error('POST /api/discover error:', err);
+    res.status(502).json({ error: message });
+  }
+});
 
-  // Mark an activity in the Career Map as practised/completed or mark a skill self-reported
-  app.post('/api/plan/toggle-activity', (req, res) => {
-    const { activityId } = req.body as { activityId?: string };
-    if (!activityId) {
-      res.status(400).json({ error: 'activityId is required.' });
+// Data Analyst Experiment submission
+app.post('/api/experiments/analyst/submit', async (req, res) => {
+  try {
+    const input = req.body as AnalystSubmissionInput;
+    if (
+      !input?.largestDropoffStage?.trim() ||
+      !input?.largestDropoffPercent?.trim() ||
+      !input?.overallConversionPercent?.trim() ||
+      !input?.mobileConversionPercent?.trim() ||
+      !input?.explanation?.trim()
+    ) {
+      res
+        .status(400)
+        .json({ error: 'Please fill in all numerical answers and your written explanation.' });
       return;
     }
+
+    const deterministic = evaluateAnalystNumbers(input);
+    const aiEval = await evaluateAnalystSubmissionWithAI(input, deterministic);
 
     const state = loadWorkspaceState(getWorkspaceId(req, res));
-    const activity = state.currentPlan.activities.find((a) => a.id === activityId);
-    if (!activity) {
-      res.status(404).json({ error: 'Activity not found in active plan.' });
+    const now = new Date().toISOString();
+    const completedIds = Array.from(
+      new Set([...state.completedActivityIds, 'da_experiment_funnel'])
+    );
+
+    const funnelPassed =
+      deterministic.checks.find((c) => c.id === 'largest_stage')?.passed &&
+      deterministic.checks.find((c) => c.id === 'dropoff_pct')?.passed &&
+      deterministic.checks.find((c) => c.id === 'overall_conversion')?.passed;
+
+    const updatedEvidence = { ...state.skillEvidence };
+
+    updatedEvidence.funnel_calculation = {
+      skillId: 'funnel_calculation',
+      level: deterministic.passedCount >= 3 ? 'assessed_in_task' : 'practised',
+      headline: `Scored ${deterministic.passedCount}/${deterministic.totalCount} deterministic funnel checks.`,
+      evidenceNote: `Submitted stage "${input.largestDropoffStage}", drop-off "${input.largestDropoffPercent}", overall "${input.overallConversionPercent}", mobile "${input.mobileConversionPercent}".`,
+      nextGap:
+        deterministic.passedCount === 4
+          ? 'Segmenting multi-week retention cohorts in SQL'
+          : 'Re-checking denominator selection for stage-to-stage vs. landing-page percentages',
+      sourceRole: 'data_analyst',
+      updatedAt: now,
+      deterministicChecks: deterministic.checks,
+    };
+
+    updatedEvidence.data_interpretation = {
+      skillId: 'data_interpretation',
+      level: funnelPassed ? 'assessed_in_task' : 'practised',
+      headline: aiEval.dataInterpretationHeadline,
+      evidenceNote: 'Demonstrated in CampusFest funnel diagnosis calculation & written explanation.',
+      nextGap: aiEval.dataInterpretationNextGap,
+      sourceRole: 'data_analyst',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(0, 1),
+      rawSubmissionSummary: input.explanation,
+    };
+
+    updatedEvidence.assumption_checking = {
+      skillId: 'assumption_checking',
+      level: 'assessed_in_task',
+      headline: 'Evaluated on confounding variables (mobile vs. referral channel).',
+      evidenceNote: 'Reviewed written explanation against channel/device breakdown.',
+      nextGap: aiEval.assumptionNextGap,
+      sourceRole: 'data_analyst',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(1, 2),
+      rawSubmissionSummary: input.explanation,
+    };
+
+    updatedEvidence.problem_framing = {
+      skillId: 'problem_framing',
+      level: 'assessed_in_task',
+      headline: aiEval.framingHeadline,
+      evidenceNote:
+        'Transferable skill evidenced in Data Analyst experiment; carries forward across all paths.',
+      nextGap: SKILL_BY_ID.problem_framing.defaultNextGap,
+      sourceRole: 'data_analyst',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(2, 3),
+      rawSubmissionSummary: input.explanation,
+    };
+
+    const assessment: ExperimentAssessment = {
+      roleId: 'data_analyst',
+      submittedAt: now,
+      rawInput: input,
+      deterministicResult: deterministic,
+      aiSummary: aiEval.summary,
+      rubricFeedback: aiEval.rubricFeedback,
+      assessedSkills: [
+        {
+          skillId: 'funnel_calculation',
+          level: updatedEvidence.funnel_calculation.level,
+          headline: updatedEvidence.funnel_calculation.headline,
+          evidenceNote: updatedEvidence.funnel_calculation.evidenceNote,
+          nextGap: updatedEvidence.funnel_calculation.nextGap,
+        },
+        {
+          skillId: 'data_interpretation',
+          level: updatedEvidence.data_interpretation.level,
+          headline: updatedEvidence.data_interpretation.headline,
+          evidenceNote: updatedEvidence.data_interpretation.evidenceNote,
+          nextGap: updatedEvidence.data_interpretation.nextGap,
+        },
+        {
+          skillId: 'problem_framing',
+          level: updatedEvidence.problem_framing.level,
+          headline: updatedEvidence.problem_framing.headline,
+          evidenceNote: updatedEvidence.problem_framing.evidenceNote,
+          nextGap: updatedEvidence.problem_framing.nextGap,
+        },
+      ],
+      reflection: state.experiments.data_analyst?.reflection,
+    };
+
+    const updatedPlan = buildCareerPlan({
+      targetRole: state.targetRole,
+      weeklyHours: state.weeklyHours,
+      scopeMode: state.scopeMode,
+      completedActivityIds: completedIds,
+      skillEvidence: updatedEvidence,
+    });
+
+    const nextState: WorkspaceState = {
+      ...state,
+      completedActivityIds: completedIds,
+      skillEvidence: updatedEvidence,
+      experiments: {
+        ...state.experiments,
+        data_analyst: assessment,
+      },
+      currentPlan: updatedPlan,
+    };
+
+    saveWorkspaceState(getWorkspaceId(req, res), nextState);
+    res.json(nextState);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Failed to evaluate Data Analyst submission.';
+    console.error('POST /api/experiments/analyst/submit error:', err);
+    res.status(502).json({ error: message });
+  }
+});
+
+// UX Designer Experiment submission
+app.post('/api/experiments/ux/submit', async (req, res) => {
+  try {
+    const input = req.body as UxSubmissionInput;
+    if (
+      !Array.isArray(input?.topIssues) ||
+      input.topIssues.length === 0 ||
+      !input?.prioritizedChange?.trim() ||
+      !input?.usabilityReasoning?.trim() ||
+      !input?.tradeoffAnalysis?.trim()
+    ) {
+      res.status(400).json({
+        error:
+          'Please select at least one screen issue and fill in your prioritization, reasoning, and tradeoff analysis.',
+      });
       return;
     }
 
-    const isDone = state.completedActivityIds.includes(activityId);
-    const completedIds = isDone
-      ? state.completedActivityIds.filter((id) => id !== activityId)
-      : [...state.completedActivityIds, activityId];
+    const aiEval = await evaluateUxSubmissionWithAI(input);
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const now = new Date().toISOString();
+    const completedIds = Array.from(
+      new Set([...state.completedActivityIds, 'ux_experiment_audit'])
+    );
+
+    const updatedEvidence = { ...state.skillEvidence };
+
+    updatedEvidence.interface_evaluation = {
+      skillId: 'interface_evaluation',
+      level: 'assessed_in_task',
+      headline: aiEval.interfaceEvalHeadline,
+      evidenceNote: `Identified ${input.topIssues.length} screen friction points and proposed "${input.prioritizedChange.slice(0, 90)}".`,
+      nextGap: aiEval.interfaceEvalNextGap,
+      sourceRole: 'ux_designer',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(0, 2),
+      rawSubmissionSummary: input.usabilityReasoning,
+    };
+
+    updatedEvidence.tradeoff_communication = {
+      skillId: 'tradeoff_communication',
+      level: 'assessed_in_task',
+      headline: aiEval.tradeoffHeadline,
+      evidenceNote: 'Transferable skill evidenced in UX prioritization & tradeoff evaluation.',
+      nextGap: SKILL_BY_ID.tradeoff_communication.defaultNextGap,
+      sourceRole: 'ux_designer',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(2, 3),
+      rawSubmissionSummary: input.tradeoffAnalysis,
+    };
+
+    updatedEvidence.problem_framing = {
+      skillId: 'problem_framing',
+      level: 'assessed_in_task',
+      headline: aiEval.framingHeadline,
+      evidenceNote:
+        'Evidenced across CampusFest UX screen audit; carries forward across roles.',
+      nextGap: SKILL_BY_ID.problem_framing.defaultNextGap,
+      sourceRole: 'ux_designer',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(0, 1),
+      rawSubmissionSummary: input.usabilityReasoning,
+    };
+
+    const assessment: ExperimentAssessment = {
+      roleId: 'ux_designer',
+      submittedAt: now,
+      rawInput: input,
+      aiSummary: aiEval.summary,
+      rubricFeedback: aiEval.rubricFeedback,
+      assessedSkills: [
+        {
+          skillId: 'interface_evaluation',
+          level: updatedEvidence.interface_evaluation.level,
+          headline: updatedEvidence.interface_evaluation.headline,
+          evidenceNote: updatedEvidence.interface_evaluation.evidenceNote,
+          nextGap: updatedEvidence.interface_evaluation.nextGap,
+        },
+        {
+          skillId: 'tradeoff_communication',
+          level: updatedEvidence.tradeoff_communication.level,
+          headline: updatedEvidence.tradeoff_communication.headline,
+          evidenceNote: updatedEvidence.tradeoff_communication.evidenceNote,
+          nextGap: updatedEvidence.tradeoff_communication.nextGap,
+        },
+        {
+          skillId: 'problem_framing',
+          level: updatedEvidence.problem_framing.level,
+          headline: updatedEvidence.problem_framing.headline,
+          evidenceNote: updatedEvidence.problem_framing.evidenceNote,
+          nextGap: updatedEvidence.problem_framing.nextGap,
+        },
+      ],
+      reflection: state.experiments.ux_designer?.reflection,
+    };
+
+    const updatedPlan = buildCareerPlan({
+      targetRole: state.targetRole,
+      weeklyHours: state.weeklyHours,
+      scopeMode: state.scopeMode,
+      completedActivityIds: completedIds,
+      skillEvidence: updatedEvidence,
+    });
+
+    const nextState: WorkspaceState = {
+      ...state,
+      completedActivityIds: completedIds,
+      skillEvidence: updatedEvidence,
+      experiments: {
+        ...state.experiments,
+        ux_designer: assessment,
+      },
+      currentPlan: updatedPlan,
+    };
+
+    saveWorkspaceState(getWorkspaceId(req, res), nextState);
+    res.json(nextState);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to evaluate UX submission.';
+    console.error('POST /api/experiments/ux/submit error:', err);
+    res.status(502).json({ error: message });
+  }
+});
+
+// Software Engineer Experiment submission
+app.post('/api/experiments/swe/submit', async (req, res) => {
+  try {
+    const input = req.body as SweSubmissionInput;
+    if (
+      !Array.isArray(input?.selectedRootCauses) ||
+      input.selectedRootCauses.length === 0 ||
+      !input?.apiFixPlan?.trim() ||
+      !input?.statePreservationFix?.trim() ||
+      !input?.tradeoffAnalysis?.trim()
+    ) {
+      res.status(400).json({
+        error: 'Select at least one root cause and fill in your API fix, state preservation fix, and tradeoffs.',
+      });
+      return;
+    }
+
+    const aiEval = await evaluateSweSubmissionWithAI(input);
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const now = new Date().toISOString();
+    const completedIds = Array.from(
+      new Set([...state.completedActivityIds, 'swe_experiment_debug'])
+    );
+
+    const updatedEvidence = { ...state.skillEvidence };
+
+    updatedEvidence.api_debugging = {
+      skillId: 'api_debugging',
+      level: 'assessed_in_task',
+      headline: aiEval.apiDebuggingHeadline,
+      evidenceNote: `Identified ${input.selectedRootCauses.length} API/client root causes and proposed "${input.apiFixPlan.slice(0, 90)}".`,
+      nextGap: aiEval.apiDebuggingNextGap,
+      sourceRole: 'software_engineer',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(0, 1),
+      rawSubmissionSummary: input.apiFixPlan,
+    };
+
+    updatedEvidence.form_state_resilience = {
+      skillId: 'form_state_resilience',
+      level: 'assessed_in_task',
+      headline: aiEval.stateResilienceHeadline,
+      evidenceNote: 'Proposed retry-safe client state preservation on CampusFest RSVP failure.',
+      nextGap: SKILL_BY_ID.form_state_resilience.defaultNextGap,
+      sourceRole: 'software_engineer',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(1, 2),
+      rawSubmissionSummary: input.statePreservationFix,
+    };
+
+    updatedEvidence.problem_framing = {
+      skillId: 'problem_framing',
+      level: 'assessed_in_task',
+      headline: aiEval.framingHeadline,
+      evidenceNote: 'Transferable problem framing evidenced in Software Engineer debugging task.',
+      nextGap: SKILL_BY_ID.problem_framing.defaultNextGap,
+      sourceRole: 'software_engineer',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(2, 3),
+      rawSubmissionSummary: input.tradeoffAnalysis,
+    };
+
+    const assessment: ExperimentAssessment = {
+      roleId: 'software_engineer',
+      submittedAt: now,
+      rawInput: input,
+      aiSummary: aiEval.summary,
+      rubricFeedback: aiEval.rubricFeedback,
+      assessedSkills: [
+        {
+          skillId: 'api_debugging',
+          level: updatedEvidence.api_debugging.level,
+          headline: updatedEvidence.api_debugging.headline,
+          evidenceNote: updatedEvidence.api_debugging.evidenceNote,
+          nextGap: updatedEvidence.api_debugging.nextGap,
+        },
+        {
+          skillId: 'form_state_resilience',
+          level: updatedEvidence.form_state_resilience.level,
+          headline: updatedEvidence.form_state_resilience.headline,
+          evidenceNote: updatedEvidence.form_state_resilience.evidenceNote,
+          nextGap: updatedEvidence.form_state_resilience.nextGap,
+        },
+        {
+          skillId: 'problem_framing',
+          level: updatedEvidence.problem_framing.level,
+          headline: updatedEvidence.problem_framing.headline,
+          evidenceNote: updatedEvidence.problem_framing.evidenceNote,
+          nextGap: updatedEvidence.problem_framing.nextGap,
+        },
+      ],
+      reflection: state.experiments.software_engineer?.reflection,
+    };
+
+    const updatedPlan = buildCareerPlan({
+      targetRole: state.targetRole,
+      weeklyHours: state.weeklyHours,
+      scopeMode: state.scopeMode,
+      completedActivityIds: completedIds,
+      skillEvidence: updatedEvidence,
+    });
+
+    const nextState: WorkspaceState = {
+      ...state,
+      completedActivityIds: completedIds,
+      skillEvidence: updatedEvidence,
+      experiments: {
+        ...state.experiments,
+        software_engineer: assessment,
+      },
+      currentPlan: updatedPlan,
+    };
+
+    saveWorkspaceState(getWorkspaceId(req, res), nextState);
+    res.json(nextState);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to evaluate Software Engineer submission.';
+    console.error('POST /api/experiments/swe/submit error:', err);
+    res.status(502).json({ error: message });
+  }
+});
+
+// Product Manager Experiment submission
+app.post('/api/experiments/pm/submit', async (req, res) => {
+  try {
+    const input = req.body as PmSubmissionInput;
+    if (
+      !Array.isArray(input?.selectedInitiatives) ||
+      input.selectedInitiatives.length === 0 ||
+      !input?.sprintDecision?.trim() ||
+      !input?.successMetric?.trim() ||
+      !input?.guardrailAndTradeoff?.trim()
+    ) {
+      res.status(400).json({
+        error: 'Select initiatives and complete your sprint decision, success metric, and guardrail tradeoff.',
+      });
+      return;
+    }
+
+    const aiEval = await evaluatePmSubmissionWithAI(input);
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const now = new Date().toISOString();
+    const completedIds = Array.from(
+      new Set([...state.completedActivityIds, 'pm_experiment_turnaround'])
+    );
+
+    const updatedEvidence = { ...state.skillEvidence };
+
+    updatedEvidence.sprint_prioritization = {
+      skillId: 'sprint_prioritization',
+      level: 'assessed_in_task',
+      headline: aiEval.sprintHeadline,
+      evidenceNote: `Scoped ${input.selectedInitiatives.length} initiatives for the 48-hour CampusFest turnaround.`,
+      nextGap: aiEval.sprintNextGap,
+      sourceRole: 'product_manager',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(0, 1),
+      rawSubmissionSummary: input.sprintDecision,
+    };
+
+    updatedEvidence.metric_definition = {
+      skillId: 'metric_definition',
+      level: 'assessed_in_task',
+      headline: aiEval.metricHeadline,
+      evidenceNote: `Defined primary metric "${input.successMetric.slice(0, 90)}" with anti-abuse guardrails.`,
+      nextGap: SKILL_BY_ID.metric_definition.defaultNextGap,
+      sourceRole: 'product_manager',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(1, 2),
+      rawSubmissionSummary: input.successMetric,
+    };
+
+    updatedEvidence.tradeoff_communication = {
+      skillId: 'tradeoff_communication',
+      level: 'assessed_in_task',
+      headline: aiEval.tradeoffHeadline,
+      evidenceNote: 'Transferable prioritization & tradeoff skill evidenced in Product Manager sprint plan.',
+      nextGap: SKILL_BY_ID.tradeoff_communication.defaultNextGap,
+      sourceRole: 'product_manager',
+      updatedAt: now,
+      supportingQuotes: aiEval.rubricFeedback.slice(2, 3),
+      rawSubmissionSummary: input.guardrailAndTradeoff,
+    };
+
+    const assessment: ExperimentAssessment = {
+      roleId: 'product_manager',
+      submittedAt: now,
+      rawInput: input,
+      aiSummary: aiEval.summary,
+      rubricFeedback: aiEval.rubricFeedback,
+      assessedSkills: [
+        {
+          skillId: 'sprint_prioritization',
+          level: updatedEvidence.sprint_prioritization.level,
+          headline: updatedEvidence.sprint_prioritization.headline,
+          evidenceNote: updatedEvidence.sprint_prioritization.evidenceNote,
+          nextGap: updatedEvidence.sprint_prioritization.nextGap,
+        },
+        {
+          skillId: 'metric_definition',
+          level: updatedEvidence.metric_definition.level,
+          headline: updatedEvidence.metric_definition.headline,
+          evidenceNote: updatedEvidence.metric_definition.evidenceNote,
+          nextGap: updatedEvidence.metric_definition.nextGap,
+        },
+        {
+          skillId: 'tradeoff_communication',
+          level: updatedEvidence.tradeoff_communication.level,
+          headline: updatedEvidence.tradeoff_communication.headline,
+          evidenceNote: updatedEvidence.tradeoff_communication.evidenceNote,
+          nextGap: updatedEvidence.tradeoff_communication.nextGap,
+        },
+      ],
+      reflection: state.experiments.product_manager?.reflection,
+    };
+
+    const updatedPlan = buildCareerPlan({
+      targetRole: state.targetRole,
+      weeklyHours: state.weeklyHours,
+      scopeMode: state.scopeMode,
+      completedActivityIds: completedIds,
+      skillEvidence: updatedEvidence,
+    });
+
+    const nextState: WorkspaceState = {
+      ...state,
+      completedActivityIds: completedIds,
+      skillEvidence: updatedEvidence,
+      experiments: {
+        ...state.experiments,
+        product_manager: assessment,
+      },
+      currentPlan: updatedPlan,
+    };
+
+    saveWorkspaceState(getWorkspaceId(req, res), nextState);
+    res.json(nextState);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to evaluate Product Manager submission.';
+    console.error('POST /api/experiments/pm/submit error:', err);
+    res.status(502).json({ error: message });
+  }
+});
+
+// Reflection: record enjoyment separately from performance
+app.post('/api/experiments/:roleId/reflect', (req, res) => {
+  const roleId = req.params.roleId as RoleId;
+  if (!isValidRole(roleId)) {
+    res.status(400).json({ error: 'Invalid role ID.' });
+    return;
+  }
+
+  const body = req.body as ReflectionInput;
+  if (!body?.enjoyed || !['yes', 'somewhat', 'no'].includes(body.enjoyed)) {
+    res.status(400).json({ error: 'Please select whether you enjoyed this work.' });
+    return;
+  }
+
+  const state = loadWorkspaceState(getWorkspaceId(req, res));
+  const existing = state.experiments[roleId];
+  if (!existing) {
+    res
+      .status(400)
+      .json({ error: 'Complete and submit the experiment before recording a reflection.' });
+    return;
+  }
+
+  const updated: WorkspaceState = {
+    ...state,
+    experiments: {
+      ...state.experiments,
+      [roleId]: {
+        ...existing,
+        reflection: {
+          enjoyed: body.enjoyed,
+          feltDifficult: String(body.feltDifficult ?? '').trim(),
+          notes: String(body.notes ?? '').trim(),
+          recordedAt: new Date().toISOString(),
+        },
+      },
+    },
+  };
+
+  saveWorkspaceState(getWorkspaceId(req, res), updated);
+  res.json(updated);
+});
+
+// Career Map "What if?" Planner: change destination, weekly hours, scope mode, or stage
+app.post('/api/plan/constraints', (req, res) => {
+  const body = req.body as {
+    targetRole?: RoleId;
+    weeklyHours?: number;
+    scopeMode?: 'full' | 'focused';
+    stage?: CareerStage;
+  };
+
+  const state = loadWorkspaceState(getWorkspaceId(req, res));
+  const nextRole = isValidRole(body.targetRole) ? body.targetRole : state.targetRole;
+  const nextStage = isValidStage(body.stage) ? body.stage : state.stage;
+  const nextHours =
+    typeof body.weeklyHours === 'number' && Number.isFinite(body.weeklyHours)
+      ? Math.max(1, Math.min(40, Math.round(body.weeklyHours)))
+      : state.weeklyHours;
+  const nextScope =
+    body.scopeMode === 'full' || body.scopeMode === 'focused' ? body.scopeMode : state.scopeMode;
+
+  const originalPlan = state.currentPlan;
+  const revisedPlan = buildCareerPlan({
+    targetRole: nextRole,
+    weeklyHours: nextHours,
+    scopeMode: nextScope,
+    completedActivityIds: state.completedActivityIds,
+    skillEvidence: state.skillEvidence,
+  });
+
+  const planDiff = diffPlans(originalPlan, revisedPlan, state.skillEvidence);
+  const pausedIds = Array.from(
+    new Set([
+      ...state.savedPausedActivityIds,
+      ...planDiff.savedPausedActivities.map((a) => a.id),
+    ])
+  ).filter((id) => !revisedPlan.activities.some((a) => a.id === id));
+
+  const nextState: WorkspaceState = {
+    ...state,
+    stage: nextStage,
+    profile: { ...state.profile, stage: nextStage },
+    targetRole: nextRole,
+    weeklyHours: nextHours,
+    scopeMode: nextScope,
+    savedPausedActivityIds: pausedIds,
+    previousPlan: originalPlan,
+    currentPlan: revisedPlan,
+    lastPlanDiff: planDiff,
+  };
+
+  saveWorkspaceState(getWorkspaceId(req, res), nextState);
+  res.json(nextState);
+});
+
+// #3 Learn & Upskill: verify practice check or toggle activity completion
+app.post('/api/plan/toggle-activity', (req, res) => {
+  const { activityId, selectedOptionIndex } = req.body as {
+    activityId?: string;
+    selectedOptionIndex?: number;
+  };
+  if (!activityId) {
+    res.status(400).json({ error: 'activityId is required.' });
+    return;
+  }
+
+  const state = loadWorkspaceState(getWorkspaceId(req, res));
+  const activity = state.currentPlan.activities.find((a) => a.id === activityId);
+  if (!activity) {
+    res.status(404).json({ error: 'Activity not found in active plan.' });
+    return;
+  }
+
+  const isDone = state.completedActivityIds.includes(activityId);
+
+  if (!isDone && activity.knowledgeCheck && typeof selectedOptionIndex === 'number') {
+    if (selectedOptionIndex !== activity.knowledgeCheck.correctIndex) {
+      res.status(400).json({
+        error: `Not quite right yet. ${activity.knowledgeCheck.explanation}`,
+      });
+      return;
+    }
+  }
+
+  const completedIds = isDone
+    ? state.completedActivityIds.filter((id) => id !== activityId)
+    : [...state.completedActivityIds, activityId];
+
+  const updatedEvidence = { ...state.skillEvidence };
+  const existingSkill = updatedEvidence[activity.skillId];
+
+  if (!isDone && existingSkill && existingSkill.level !== 'assessed_in_task') {
+    updatedEvidence[activity.skillId] = {
+      ...existingSkill,
+      level: 'practised',
+      headline: `Practised via "${activity.title}"`,
+      evidenceNote: activity.knowledgeCheck
+        ? `Passed knowledge verification and completed ${activity.estimatedHours}-hour drill: ${activity.deliverable}`
+        : `Completed ${activity.estimatedHours}-hour deliverable: ${activity.deliverable}`,
+      sourceRole: activity.roleId,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  const revisedPlan = buildCareerPlan({
+    targetRole: state.targetRole,
+    weeklyHours: state.weeklyHours,
+    scopeMode: state.scopeMode,
+    completedActivityIds: completedIds,
+    skillEvidence: updatedEvidence,
+  });
+
+  const nextState: WorkspaceState = {
+    ...state,
+    completedActivityIds: completedIds,
+    skillEvidence: updatedEvidence,
+    currentPlan: revisedPlan,
+  };
+
+  saveWorkspaceState(getWorkspaceId(req, res), nextState);
+  res.json(nextState);
+});
+
+// #4 Build & Showcase: submit a real deliverable artifact for Gemini rubric review
+app.post('/api/showcase/submit', async (req, res) => {
+  try {
+    const { activityId, artifactUrl, summary } = req.body as {
+      activityId?: string;
+      artifactUrl?: string;
+      summary?: string;
+    };
+
+    if (!activityId || !summary?.trim()) {
+      res.status(400).json({ error: 'Select a project and describe what you built.' });
+      return;
+    }
+
+    const activity = ACTIVITIES.find((a) => a.id === activityId);
+    if (!activity) {
+      res.status(404).json({ error: 'Project activity not found.' });
+      return;
+    }
+
+    const aiEval = await evaluateShowcaseProjectWithAI({
+      activity,
+      artifactUrl,
+      summary: summary.trim(),
+    });
+
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const now = new Date().toISOString();
+    const completedIds = Array.from(new Set([...state.completedActivityIds, activity.id]));
+
+    const project: ShowcaseProject = {
+      id: `proj_${activity.id}_${Date.now()}`,
+      activityId: activity.id,
+      roleId: activity.roleId,
+      skillId: activity.skillId,
+      title: activity.title,
+      artifactUrl: artifactUrl?.trim() || undefined,
+      summary: summary.trim(),
+      submittedAt: now,
+      aiHeadline: aiEval.aiHeadline,
+      aiFeedback: aiEval.aiFeedback,
+      strengths: aiEval.strengths,
+      nextImprovement: aiEval.nextImprovement,
+    };
 
     const updatedEvidence = { ...state.skillEvidence };
     const existingSkill = updatedEvidence[activity.skillId];
-
-    if (!isDone && existingSkill && existingSkill.level !== 'assessed_in_task') {
+    if (existingSkill) {
       updatedEvidence[activity.skillId] = {
         ...existingSkill,
-        level: 'practised',
-        headline: `Practised via "${activity.title}"`,
-        evidenceNote: `Completed ${activity.estimatedHours}-hour deliverable: ${activity.deliverable}`,
+        level: 'assessed_in_task',
+        headline: aiEval.aiHeadline,
+        evidenceNote: `Verified Build & Showcase artifact: "${activity.title}"${artifactUrl?.trim() ? ` (${artifactUrl.trim()})` : ''}.`,
+        nextGap: aiEval.nextImprovement,
         sourceRole: activity.roleId,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
+        rawSubmissionSummary: summary.trim(),
       };
     }
+
+    const updatedProjects = [
+      project,
+      ...state.showcaseProjects.filter((p) => p.activityId !== activity.id),
+    ];
 
     const revisedPlan = buildCareerPlan({
       targetRole: state.targetRole,
@@ -513,56 +922,152 @@ app.use('/api', (req, res, next) => {
       skillEvidence: updatedEvidence,
     });
 
-    const nextState = {
+    const nextState: WorkspaceState = {
       ...state,
       completedActivityIds: completedIds,
       skillEvidence: updatedEvidence,
+      showcaseProjects: updatedProjects,
       currentPlan: revisedPlan,
     };
 
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
-  });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to review project deliverable.';
+    console.error('POST /api/showcase/submit error:', err);
+    res.status(502).json({ error: message });
+  }
+});
 
-  app.post('/api/skills/self-report', (req, res) => {
-    const { skillId, note } = req.body as { skillId?: string; note?: string };
-    if (!skillId || !SKILL_BY_ID[skillId]) {
-      res.status(400).json({ error: 'Valid skillId is required.' });
-      return;
-    }
+// #6 Professional Identity: generate evidence-backed narrative
+app.post('/api/identity/narrative', async (req, res) => {
+  try {
     const state = loadWorkspaceState(getWorkspaceId(req, res));
-    const current = state.skillEvidence[skillId];
-    if (current && (current.level === 'assessed_in_task' || current.level === 'practised')) {
-      res.status(400).json({ error: 'This skill already has task-based evidence.' });
-      return;
-    }
-
-    const nextState = {
+    const narrative = await generateIdentityNarrativeWithAI(state);
+    const nextState: WorkspaceState = {
       ...state,
-      skillEvidence: {
-        ...state.skillEvidence,
-        [skillId]: {
-          ...current,
-          skillId,
-          level: 'self_reported' as const,
-          headline: 'Self-reported prior familiarity (not yet verified in a FORK task).',
-          evidenceNote: note?.trim() || 'Student reported prior exposure in coursework or clubs.',
-          nextGap: SKILL_BY_ID[skillId].defaultNextGap,
-          updatedAt: new Date().toISOString(),
-        },
-      },
+      identityNarrative: narrative,
     };
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
-  });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Failed to generate identity narrative.';
+    console.error('POST /api/identity/narrative error:', err);
+    res.status(502).json({ error: message });
+  }
+});
+
+// #7 Internships & Jobs: generate tailored interview / selection question
+app.post('/api/selection/question', async (req, res) => {
+  try {
+    const { opportunityId } = req.body as { opportunityId?: string };
+    const opportunity = OPPORTUNITIES.find((o) => o.id === opportunityId);
+    if (!opportunity) {
+      res.status(404).json({ error: 'Opportunity not found.' });
+      return;
+    }
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const question = await generateSelectionQuestionWithAI(opportunity, state);
+    res.json(question);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Failed to generate selection prep question.';
+    console.error('POST /api/selection/question error:', err);
+    res.status(502).json({ error: message });
+  }
+});
+
+// #7 Internships & Jobs: evaluate candidate practice answer
+app.post('/api/selection/critique', async (req, res) => {
+  try {
+    const { opportunityId, question, answer } = req.body as {
+      opportunityId?: string;
+      question?: string;
+      answer?: string;
+    };
+    const opportunity = OPPORTUNITIES.find((o) => o.id === opportunityId);
+    if (!opportunity || !question?.trim() || !answer?.trim()) {
+      res.status(400).json({ error: 'Opportunity, question, and answer are required.' });
+      return;
+    }
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const critique = await evaluateSelectionAnswerWithAI({
+      opportunity,
+      question: question.trim(),
+      answer: answer.trim(),
+      state,
+    });
+    res.json(critique);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Failed to evaluate practice answer.';
+    console.error('POST /api/selection/critique error:', err);
+    res.status(502).json({ error: message });
+  }
+});
+
+// #8 Your AI Career Agent: connected cross-module orchestration
+app.post('/api/agent/assist', async (req, res) => {
+  try {
+    const { message } = req.body as { message?: string };
+    if (!message?.trim()) {
+      res.status(400).json({ error: 'Ask your Career Agent a question or constraint update.' });
+      return;
+    }
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const result = await runCareerAgentWithAI(message.trim(), state);
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Career Agent failed to respond.';
+    console.error('POST /api/agent/assist error:', err);
+    res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/skills/self-report', (req, res) => {
+  const { skillId, note } = req.body as { skillId?: string; note?: string };
+  if (!skillId || !SKILL_BY_ID[skillId]) {
+    res.status(400).json({ error: 'Valid skillId is required.' });
+    return;
+  }
+  const state = loadWorkspaceState(getWorkspaceId(req, res));
+  const current = state.skillEvidence[skillId];
+  if (current && (current.level === 'assessed_in_task' || current.level === 'practised')) {
+    res.status(400).json({ error: 'This skill already has task-based evidence.' });
+    return;
+  }
+
+  const nextState: WorkspaceState = {
+    ...state,
+    skillEvidence: {
+      ...state.skillEvidence,
+      [skillId]: {
+        ...current,
+        skillId,
+        level: 'self_reported' as const,
+        headline: 'Self-reported prior familiarity (not yet verified in a FORK task).',
+        evidenceNote:
+          note?.trim() || 'Student reported prior exposure in coursework or clubs.',
+        nextGap: SKILL_BY_ID[skillId].defaultNextGap,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+  };
+  saveWorkspaceState(getWorkspaceId(req, res), nextState);
+  res.json(nextState);
+});
 
 async function startServer() {
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(process.cwd(), 'dist');
-    app.use('/assets', express.static(path.join(distPath, 'assets'), {
-      immutable: true,
-      maxAge: '1y',
-    }));
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), {
+        immutable: true,
+        maxAge: '1y',
+      })
+    );
     app.use(express.static(distPath, { index: false, maxAge: 0 }));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
