@@ -7,6 +7,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AlertCircle, Bot, Cloud, LogIn, LogOut } from 'lucide-react';
 import { TopNav, type AppView } from './components/TopNav';
+import { apiRequest } from './lib/apiRequest';
 import { CAREER_STAGES, ROLES } from './lib/catalog';
 import {
   auth,
@@ -115,35 +116,6 @@ function getInitialView(): AppView {
     return 'career_map';
   }
   return 'discover';
-}
-
-async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  const rawText = await res.text();
-  let data: unknown = null;
-  if (rawText) {
-    try {
-      data = JSON.parse(rawText);
-    } catch {
-      const preview = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
-      throw new Error(
-        res.ok
-          ? 'Server returned an unexpected non-JSON response.'
-          : `${preview || 'Server request failed'} (HTTP ${res.status})`
-      );
-    }
-  }
-  if (!res.ok) {
-    const errMsg =
-      data && typeof data === 'object' && 'error' in data && typeof (data as { error?: unknown }).error === 'string'
-        ? (data as { error: string }).error
-        : `Request failed (${res.status})`;
-    throw new Error(errMsg);
-  }
-  return data as T;
 }
 
 export default function App() {
