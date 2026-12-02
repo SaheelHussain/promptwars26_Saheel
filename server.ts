@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { evaluateAnalystNumbers } from './src/lib/analystCheck.ts';
@@ -1126,6 +1127,9 @@ app.use(
 );
 
 async function startServer() {
+  const httpServer = http.createServer(app);
+  const port = Number(process.env.PORT || 3000);
+
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(process.cwd(), 'dist');
     app.use(
@@ -1140,16 +1144,26 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
+    if (process.env.GOOGLE_RUNTIME && process.env.DISABLE_HMR === undefined) {
+      process.env.DISABLE_HMR = 'true';
+    }
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        port,
+        allowedHosts: true,
+        hmr: disableHmr ? false : true,
+        ws: { server: httpServer },
+        watch: disableHmr ? null : {},
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   }
 
-  const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`FORK server running on http://localhost:${port}`);
   });
 }
