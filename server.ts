@@ -1,7 +1,6 @@
 import dotenv from 'dotenv';
 import express from 'express';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import { evaluateAnalystNumbers } from './src/lib/analystCheck';
 import { SKILL_BY_ID } from './src/lib/catalog';
 import { buildCareerPlan, diffPlans } from './src/lib/planner';
@@ -22,9 +21,8 @@ import { loadWorkspaceState, resetWorkspaceState, saveWorkspaceState } from './s
 
 dotenv.config();
 
-async function startServer() {
-  const app = express();
-  app.use(express.json({ limit: '1mb' }));
+export const app = express();
+app.use(express.json({ limit: '1mb' }));
 
   // Load workspace state
   app.get('/api/state', (_req, res) => {
@@ -529,6 +527,7 @@ async function startServer() {
     res.json(nextState);
   });
 
+async function startServer() {
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distPath));
@@ -536,6 +535,7 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -549,7 +549,9 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

@@ -4,8 +4,11 @@ import { SKILLS } from '../lib/catalog';
 import { buildCareerPlan } from '../lib/planner';
 import type { DiscoverProfile, SkillEvidenceRecord, WorkspaceState } from '../lib/types';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'fork-data')
+  : path.resolve(process.cwd(), '.data');
 const STATE_FILE = path.join(DATA_DIR, 'fork-state.json');
+let memoryFallbackState: WorkspaceState | null = null;
 
 export function createInitialSkillEvidence(): Record<string, SkillEvidenceRecord> {
   const entries = SKILLS.map((skill) => [
@@ -57,6 +60,7 @@ export function createInitialWorkspaceState(): WorkspaceState {
 export function loadWorkspaceState(): WorkspaceState {
   try {
     if (!fs.existsSync(STATE_FILE)) {
+      if (memoryFallbackState) return memoryFallbackState;
       const initial = createInitialWorkspaceState();
       saveWorkspaceState(initial);
       return initial;
@@ -68,8 +72,10 @@ export function loadWorkspaceState(): WorkspaceState {
       saveWorkspaceState(initial);
       return initial;
     }
+    memoryFallbackState = parsed;
     return parsed;
   } catch {
+    if (memoryFallbackState) return memoryFallbackState;
     const initial = createInitialWorkspaceState();
     saveWorkspaceState(initial);
     return initial;
@@ -77,10 +83,15 @@ export function loadWorkspaceState(): WorkspaceState {
 }
 
 export function saveWorkspaceState(state: WorkspaceState): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  memoryFallbackState = state;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf-8');
+  } catch {
+    // Keep in-memory state if filesystem is unavailable
   }
-  fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf-8');
 }
 
 export function resetWorkspaceState(): WorkspaceState {
