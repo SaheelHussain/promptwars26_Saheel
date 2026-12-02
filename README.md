@@ -93,9 +93,10 @@ AI Studio may require Google Cloud billing for a paid project. Starter Tier avai
    ```
 2. Deploy from the project root (replace the region if needed):
    ```bash
-   gcloud run deploy fork-career-os --source . --region asia-south1 --allow-unauthenticated
+   gcloud run deploy fork-career-os --source . --region asia-south1 --no-allow-unauthenticated
    ```
-3. In the Cloud Run service's **Security** or **Variables & Secrets** settings, add `GEMINI_API_KEY` as a Secret Manager secret to enable Gemini-powered evaluations. Never commit the key to the repository.
+3. Configure an identity-aware proxy or organization identity provider in front of Cloud Run. Do not re-enable public unauthenticated access.
+4. In the Cloud Run service's **Security** or **Variables & Secrets** settings, add `GEMINI_API_KEY` as a Secret Manager secret to enable Gemini-powered evaluations. Never commit the key to the repository.
 
 The app's `.data` file is local to a Cloud Run instance and is not durable or shared across instances. Use a managed database before relying on workspace state as persistent user data.
 

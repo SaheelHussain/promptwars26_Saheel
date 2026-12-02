@@ -162,6 +162,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           {/* Left: Clean Constraints Form Card */}
           <form
             onSubmit={handleSubmit}
+            aria-busy={submitting}
             className="lg:col-span-5 bg-white border-2 border-[#0B0B0B] rounded-2xl shadow-[4px_4px_0px_0px_#0B0B0B] p-6 space-y-5"
           >
             <div className="space-y-1 border-b border-zinc-200 pb-3">
@@ -255,8 +256,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 step={1}
                 value={weeklyHours}
                 onChange={(e) => setWeeklyHours(Number(e.target.value))}
+                aria-describedby="discover-hours-output"
                 className="w-full accent-[#0B0B0B] cursor-pointer"
               />
+              <output
+                id="discover-hours-output"
+                htmlFor="discover-hours"
+                className="sr-only"
+                aria-live="polite"
+              >
+                {weeklyHours} hours per week
+              </output>
             </div>
 
             <div>

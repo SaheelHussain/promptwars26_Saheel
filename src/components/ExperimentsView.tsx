@@ -254,6 +254,8 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
           <button
             type="button"
             role="tab"
+            id="analyst-tab"
+            aria-controls="analyst-panel"
             aria-selected={activeRole === 'data_analyst'}
             onClick={() => handleRoleSwitch('data_analyst')}
             className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
@@ -267,6 +269,8 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
           <button
             type="button"
             role="tab"
+            id="ux-tab"
+            aria-controls="ux-panel"
             aria-selected={activeRole === 'ux_designer'}
             onClick={() => handleRoleSwitch('ux_designer')}
             className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
@@ -282,7 +286,12 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
 
       {/* Main Experiment Workspace */}
       {activeRole === 'data_analyst' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div
+          id="analyst-panel"
+          role="tabpanel"
+          aria-labelledby="analyst-tab"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
+        >
           {/* Left: Dataset */}
           <div className="lg:col-span-6 space-y-6">
             <div className="bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-4">
@@ -587,7 +596,12 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
         </div>
       ) : (
         /* UX DESIGNER EXPERIMENT */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div
+          id="ux-panel"
+          role="tabpanel"
+          aria-labelledby="ux-tab"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
+        >
           {/* Left: Interactive Broken Campus Registration Screen */}
           <div className="lg:col-span-6 bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">

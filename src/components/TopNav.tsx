@@ -31,6 +31,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('discover')}
+          aria-label="FORK, go to Discover"
           className="font-display text-2xl tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#A0F532]"
         >
           FORK

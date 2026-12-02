@@ -33,11 +33,17 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
           </p>
         </div>
 
-        <div className="inline-flex items-center p-1 bg-[#1A1A1A] rounded-xl border border-white/15 self-start sm:self-center shrink-0">
+        <div
+          role="tablist"
+          aria-label="Filter opportunities by role"
+          className="inline-flex items-center p-1 bg-[#1A1A1A] rounded-xl border border-white/15 self-start sm:self-center shrink-0"
+        >
           {(['all', 'data_analyst', 'ux_designer'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
+              role="tab"
+              aria-selected={roleFilter === tab}
               onClick={() => setRoleFilter(tab)}
               className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                 roleFilter === tab
@@ -90,6 +96,7 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
                     href={opp.url}
                     target="_blank"
                     rel="noreferrer"
+                    aria-label={`${opp.listingType === 'Demo Listing' ? 'Preview' : 'Open'} ${opp.title} (opens in a new tab)`}
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-full transition-colors"
                   >
                     {opp.listingType === 'Demo Listing' ? 'Preview reference' : 'Open resource'}

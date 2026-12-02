@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import express from 'express';
 import path from 'path';
+import { randomUUID } from 'crypto';
 import { evaluateAnalystNumbers } from './src/lib/analystCheck.ts';
 import { SKILL_BY_ID } from './src/lib/catalog.ts';
 import { buildCareerPlan, diffPlans } from './src/lib/planner.ts';
@@ -24,15 +25,43 @@ dotenv.config();
 export const app = express();
 app.use(express.json({ limit: '1mb' }));
 
+function getWorkspaceId(req: express.Request, res: express.Response): string {
+  const cookie = req.headers.cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('fork_workspace='))
+    ?.slice('fork_workspace='.length);
+
+  const workspaceId = cookie && /^[a-zA-Z0-9_-]{16,128}$/.test(cookie)
+    ? cookie
+    : randomUUID();
+
+  if (workspaceId !== cookie) {
+    res.setHeader(
+      'Set-Cookie',
+      `fork_workspace=${workspaceId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
+    );
+  }
+  return workspaceId;
+}
+
+app.use('/api', (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+
   // Load workspace state
-  app.get('/api/state', (_req, res) => {
-    const state = loadWorkspaceState();
+  app.get('/api/state', (req, res) => {
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
     res.json(state);
   });
 
   // Reset workspace state cleanly for demo/testing
-  app.post('/api/reset', (_req, res) => {
-    const state = resetWorkspaceState();
+  app.post('/api/reset', (req, res) => {
+    const state = resetWorkspaceState(getWorkspaceId(req, res));
     res.json(state);
   });
 
@@ -46,7 +75,7 @@ app.use(express.json({ limit: '1mb' }));
         return;
       }
 
-      const state = loadWorkspaceState();
+      const state = loadWorkspaceState(getWorkspaceId(req, res));
       const updatedProfile: DiscoverProfile = {
         interests: Array.isArray(body.interests) ? body.interests.map(String) : state.profile.interests,
         experienceLevel: body.experienceLevel ?? state.profile.experienceLevel,
@@ -80,7 +109,7 @@ app.use(express.json({ limit: '1mb' }));
             : state.lastPlanDiff,
       };
 
-      saveWorkspaceState(nextState);
+      saveWorkspaceState(getWorkspaceId(req, res), nextState);
       res.json(nextState);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to generate Discover recommendations.';
@@ -107,7 +136,7 @@ app.use(express.json({ limit: '1mb' }));
       const deterministic = evaluateAnalystNumbers(input);
       const aiEval = await evaluateAnalystSubmissionWithAI(input, deterministic);
 
-      const state = loadWorkspaceState();
+      const state = loadWorkspaceState(getWorkspaceId(req, res));
       const now = new Date().toISOString();
       const completedIds = Array.from(new Set([...state.completedActivityIds, 'da_experiment_funnel']));
 
@@ -220,7 +249,7 @@ app.use(express.json({ limit: '1mb' }));
         currentPlan: updatedPlan,
       };
 
-      saveWorkspaceState(nextState);
+      saveWorkspaceState(getWorkspaceId(req, res), nextState);
       res.json(nextState);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to evaluate Data Analyst submission.';
@@ -247,7 +276,7 @@ app.use(express.json({ limit: '1mb' }));
       }
 
       const aiEval = await evaluateUxSubmissionWithAI(input);
-      const state = loadWorkspaceState();
+      const state = loadWorkspaceState(getWorkspaceId(req, res));
       const now = new Date().toISOString();
       const completedIds = Array.from(new Set([...state.completedActivityIds, 'ux_experiment_audit']));
 
@@ -340,7 +369,7 @@ app.use(express.json({ limit: '1mb' }));
         currentPlan: updatedPlan,
       };
 
-      saveWorkspaceState(nextState);
+      saveWorkspaceState(getWorkspaceId(req, res), nextState);
       res.json(nextState);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to evaluate UX submission.';
@@ -363,7 +392,7 @@ app.use(express.json({ limit: '1mb' }));
       return;
     }
 
-    const state = loadWorkspaceState();
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
     const existing = state.experiments[roleId];
     if (!existing) {
       res.status(400).json({ error: 'Complete and submit the experiment before recording a reflection.' });
@@ -386,7 +415,7 @@ app.use(express.json({ limit: '1mb' }));
       },
     };
 
-    saveWorkspaceState(updated);
+    saveWorkspaceState(getWorkspaceId(req, res), updated);
     res.json(updated);
   });
 
@@ -398,7 +427,7 @@ app.use(express.json({ limit: '1mb' }));
       scopeMode?: 'full' | 'focused';
     };
 
-    const state = loadWorkspaceState();
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
     const nextRole =
       body.targetRole === 'data_analyst' || body.targetRole === 'ux_designer'
         ? body.targetRole
@@ -438,7 +467,7 @@ app.use(express.json({ limit: '1mb' }));
       lastPlanDiff: planDiff,
     };
 
-    saveWorkspaceState(nextState);
+    saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   });
 
@@ -450,7 +479,7 @@ app.use(express.json({ limit: '1mb' }));
       return;
     }
 
-    const state = loadWorkspaceState();
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
     const activity = state.currentPlan.activities.find((a) => a.id === activityId);
     if (!activity) {
       res.status(404).json({ error: 'Activity not found in active plan.' });
@@ -491,7 +520,7 @@ app.use(express.json({ limit: '1mb' }));
       currentPlan: revisedPlan,
     };
 
-    saveWorkspaceState(nextState);
+    saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   });
 
@@ -501,7 +530,7 @@ app.use(express.json({ limit: '1mb' }));
       res.status(400).json({ error: 'Valid skillId is required.' });
       return;
     }
-    const state = loadWorkspaceState();
+    const state = loadWorkspaceState(getWorkspaceId(req, res));
     const current = state.skillEvidence[skillId];
     if (current && (current.level === 'assessed_in_task' || current.level === 'practised')) {
       res.status(400).json({ error: 'This skill already has task-based evidence.' });
@@ -523,14 +552,18 @@ app.use(express.json({ limit: '1mb' }));
         },
       },
     };
-    saveWorkspaceState(nextState);
+    saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   });
 
 async function startServer() {
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use('/assets', express.static(path.join(distPath, 'assets'), {
+      immutable: true,
+      maxAge: '1y',
+    }));
+    app.use(express.static(distPath, { index: false, maxAge: 0 }));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });

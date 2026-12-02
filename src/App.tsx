@@ -3,14 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { TopNav, type AppView } from './components/TopNav';
-import { DiscoverView } from './components/DiscoverView';
-import { ExperimentsView } from './components/ExperimentsView';
-import { CareerMapView } from './components/CareerMapView';
-import { EvidenceProfileView } from './components/EvidenceProfileView';
-import { OpportunitiesView } from './components/OpportunitiesView';
 import type {
   AnalystSubmissionInput,
   DiscoverProfile,
@@ -19,6 +14,22 @@ import type {
   UxSubmissionInput,
   WorkspaceState,
 } from './lib/types';
+
+const DiscoverView = lazy(() =>
+  import('./components/DiscoverView').then((module) => ({ default: module.DiscoverView }))
+);
+const ExperimentsView = lazy(() =>
+  import('./components/ExperimentsView').then((module) => ({ default: module.ExperimentsView }))
+);
+const CareerMapView = lazy(() =>
+  import('./components/CareerMapView').then((module) => ({ default: module.CareerMapView }))
+);
+const EvidenceProfileView = lazy(() =>
+  import('./components/EvidenceProfileView').then((module) => ({ default: module.EvidenceProfileView }))
+);
+const OpportunitiesView = lazy(() =>
+  import('./components/OpportunitiesView').then((module) => ({ default: module.OpportunitiesView }))
+);
 
 function getInitialView(): AppView {
   const params = new URLSearchParams(window.location.search);
@@ -79,8 +90,17 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const handlePopState = () => setActiveView(getInitialView());
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const navigateTo = (view: AppView) => {
     setActiveView(view);
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', view);
+    window.history.pushState({}, '', url);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -170,6 +190,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#0B0B0B] text-white">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <TopNav
         activeView={activeView}
         onNavigate={navigateTo}
@@ -179,7 +202,11 @@ export default function App() {
         }
       />
 
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 sm:py-10"
+      >
         {loading && (
           <div className="space-y-6" aria-busy="true" aria-label="Loading FORK workspace">
             <div className="h-48 bg-[#141414] border border-white/15 rounded-2xl animate-pulse" />
@@ -204,7 +231,17 @@ export default function App() {
         )}
 
         {!loading && state && (
-          <>
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-live="polite"
+                className="h-48 rounded-2xl border border-white/15 bg-[#141414] animate-pulse"
+              >
+                <span className="sr-only">Loading view...</span>
+              </div>
+            }
+          >
             {activeView === 'discover' && (
               <DiscoverView
                 profile={state.profile}
@@ -252,7 +289,7 @@ export default function App() {
                 onOpenCareerMapForRole={handleChooseDirectionAndViewMap}
               />
             )}
-          </>
+          </Suspense>
         )}
       </main>
 

@@ -7,8 +7,15 @@ import type { DiscoverProfile, SkillEvidenceRecord, WorkspaceState } from '../li
 const DATA_DIR = process.env.VERCEL
   ? path.join('/tmp', 'fork-data')
   : path.resolve(process.cwd(), '.data');
-const STATE_FILE = path.join(DATA_DIR, 'fork-state.json');
-let memoryFallbackState: WorkspaceState | null = null;
+const WORKSPACE_DIR = path.join(DATA_DIR, 'workspaces');
+const memoryFallbackStates = new Map<string, WorkspaceState>();
+
+function getWorkspaceFile(workspaceId: string): string {
+  const safeId = /^[a-zA-Z0-9_-]{16,128}$/.test(workspaceId)
+    ? workspaceId
+    : 'invalid';
+  return path.join(WORKSPACE_DIR, `${safeId}.json`);
+}
 
 export function createInitialSkillEvidence(): Record<string, SkillEvidenceRecord> {
   const entries = SKILLS.map((skill) => [
@@ -57,45 +64,50 @@ export function createInitialWorkspaceState(): WorkspaceState {
   };
 }
 
-export function loadWorkspaceState(): WorkspaceState {
+export function loadWorkspaceState(workspaceId: string): WorkspaceState {
+  const stateFile = getWorkspaceFile(workspaceId);
   try {
-    if (!fs.existsSync(STATE_FILE)) {
-      if (memoryFallbackState) return memoryFallbackState;
+    if (!fs.existsSync(stateFile)) {
+      if (memoryFallbackStates.has(workspaceId)) return memoryFallbackStates.get(workspaceId)!;
       const initial = createInitialWorkspaceState();
-      saveWorkspaceState(initial);
+      saveWorkspaceState(workspaceId, initial);
       return initial;
     }
-    const raw = fs.readFileSync(STATE_FILE, 'utf-8');
+    if (memoryFallbackStates.has(workspaceId)) return memoryFallbackStates.get(workspaceId)!;
+    const raw = fs.readFileSync(stateFile, 'utf-8');
     const parsed = JSON.parse(raw) as WorkspaceState;
     if (!parsed || !parsed.currentPlan || !parsed.skillEvidence) {
       const initial = createInitialWorkspaceState();
-      saveWorkspaceState(initial);
+      saveWorkspaceState(workspaceId, initial);
       return initial;
     }
-    memoryFallbackState = parsed;
+    memoryFallbackStates.set(workspaceId, parsed);
     return parsed;
   } catch {
-    if (memoryFallbackState) return memoryFallbackState;
+    if (memoryFallbackStates.has(workspaceId)) return memoryFallbackStates.get(workspaceId)!;
     const initial = createInitialWorkspaceState();
-    saveWorkspaceState(initial);
+    saveWorkspaceState(workspaceId, initial);
     return initial;
   }
 }
 
-export function saveWorkspaceState(state: WorkspaceState): void {
-  memoryFallbackState = state;
+export function saveWorkspaceState(workspaceId: string, state: WorkspaceState): void {
+  memoryFallbackStates.set(workspaceId, state);
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(WORKSPACE_DIR)) {
+      fs.mkdirSync(WORKSPACE_DIR, { recursive: true });
     }
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf-8');
+    const stateFile = getWorkspaceFile(workspaceId);
+    const tempFile = `${stateFile}.${process.pid}.tmp`;
+    fs.writeFileSync(tempFile, JSON.stringify(state), 'utf-8');
+    fs.renameSync(tempFile, stateFile);
   } catch {
     // Keep in-memory state if filesystem is unavailable
   }
 }
 
-export function resetWorkspaceState(): WorkspaceState {
+export function resetWorkspaceState(workspaceId: string): WorkspaceState {
   const initial = createInitialWorkspaceState();
-  saveWorkspaceState(initial);
+  saveWorkspaceState(workspaceId, initial);
   return initial;
 }
