@@ -32,7 +32,6 @@ export function CareerMapDashboard() {
     setExperimentRole,
   } = useFork();
 
-  // "What if?" local preview controls (defaulting to current active state)
   const [whatIfRole, setWhatIfRole] = useState<RoleId | null>(null);
   const [whatIfHours, setWhatIfHours] = useState<number | null>(null);
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
@@ -76,6 +75,8 @@ export function CareerMapDashboard() {
   const activePlan = isComparing ? revisedPlan : originalPlan;
   const nextTask = activePlan.activities.find((a) => a.status === "active");
   const hasAnyExperiment = Object.keys(submissions).length > 0;
+  const otherRole: RoleId =
+    activeRole === "data-analyst" ? "ux-designer" : "data-analyst";
 
   const applyPivot = () => {
     if (whatIfRole) setActiveRole(whatIfRole);
@@ -89,30 +90,28 @@ export function CareerMapDashboard() {
     setWhatIfHours(null);
   };
 
-  const otherRole: RoleId =
-    activeRole === "data-analyst" ? "ux-designer" : "data-analyst";
-
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Top Destination Bar */}
-      <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div>
+    <div className="space-y-6">
+      {/* Hero / Destination Scoreboard */}
+      <section className="rounded-2xl border border-zinc-800 bg-[#111114] p-6 sm:p-8">
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+          <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF3B]/15 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#B8FF3B]">
                 <GitFork className="h-3.5 w-3.5" />
-                Active Career Destination
+                Active Destination
               </span>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-600">
-                {discovery.weeklyHours}h/week · {originalPlan.estimatedWeeks}{" "}
-                weeks remaining
+              <span className="rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 font-mono text-[11px] text-zinc-400">
+                {discovery.weeklyHours}h/wk · {originalPlan.estimatedWeeks} wks left
               </span>
             </div>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+
+            <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
               {ROLES[activeRole].title}
-            </h2>
-            <p className="mt-0.5 text-sm text-slate-600">
-              {ROLES[activeRole].tagline}
+            </h1>
+            <p className="mt-1.5 text-sm text-zinc-400 sm:text-base">
+              Try the work. Keep your evidence. Pivot anytime without starting
+              over.
             </p>
           </div>
 
@@ -124,7 +123,7 @@ export function CareerMapDashboard() {
                 );
                 setActiveTab("experiment");
               }}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#B8FF3B] px-5 py-3 text-sm font-bold text-zinc-950 transition hover:bg-[#c8ff63]"
             >
               {hasAnyExperiment
                 ? `Try ${ROLES[otherRole].title} experiment`
@@ -133,60 +132,86 @@ export function CareerMapDashboard() {
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Centerpiece Grid: Next Practical Task + Plan (Left 7 cols) & "What if?" Controls (Right 5 cols) */}
+        {/* Scoreboard Strip */}
+        <div className="mt-6 grid grid-cols-3 gap-3 border-t border-zinc-800/80 pt-5">
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              Evidenced Skills
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-[#B8FF3B]">
+              {activePlan.carriedForwardSkills.length}
+              <span className="text-sm font-normal text-zinc-500">
+                /{ROLES[activePlan.roleId].requiredSkillIds.length}
+              </span>
+            </div>
+          </div>
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              Remaining Work
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-white">
+              {activePlan.totalRemainingHours}h
+            </div>
+          </div>
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              Timeline
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-white">
+              {activePlan.estimatedWeeks}w
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Bento Grid: Next Practical Task + Skills (7 cols) | What-If Controls (5 cols) */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Next Practical Task & Skill Map */}
         <div className="space-y-6 lg:col-span-7">
-          {/* Next Practical Task in the centre */}
-          <div className="rounded-xl border border-blue-200 bg-white p-6 shadow-sm">
+          {/* Next Practical Task */}
+          <div className="rounded-2xl border border-zinc-800 bg-[#111114] p-6">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-blue-600">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#B8FF3B]">
                 Next Practical Task
               </span>
               {nextTask && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-600">
-                  {nextTask.hours}h · Weeks {nextTask.startWeek}–
-                  {nextTask.endWeek}
+                <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-0.5 font-mono text-xs text-zinc-300">
+                  {nextTask.hours}h · Wk {nextTask.startWeek}–{nextTask.endWeek}
                 </span>
               )}
             </div>
 
             {nextTask ? (
-              <div className="mt-2">
-                <h3 className="text-lg font-semibold text-slate-900">
+              <div className="mt-3">
+                <h2 className="text-xl font-bold tracking-tight text-white">
                   {nextTask.title}
-                </h3>
-                <p className="mt-1 text-sm text-slate-600">
+                </h2>
+                <p className="mt-1.5 text-sm text-zinc-400">
                   {nextTask.description}
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                  <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+
+                <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                  <span className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-medium text-zinc-200">
                     {nextTask.resourceProvider}
                   </span>
-                  <span>·</span>
                   <span>{nextTask.resourceTitle}</span>
-                  <span>·</span>
-                  <span className="font-medium text-emerald-700">
-                    {nextTask.resourceCost}
-                  </span>
+                  <span className="text-[#B8FF3B]">· {nextTask.resourceCost}</span>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+                <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-zinc-800/80 pt-4">
                   <button
                     type="button"
                     onClick={() => toggleStartedActivity(nextTask.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
                       startedActivityIds.includes(nextTask.id)
-                        ? "border-blue-600 bg-blue-50 text-blue-700"
-                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        ? "border-[#B8FF3B] bg-[#B8FF3B]/10 text-[#B8FF3B]"
+                        : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700 hover:text-white"
                     }`}
                   >
                     <BookmarkCheck className="h-3.5 w-3.5" />
                     {startedActivityIds.includes(nextTask.id)
-                      ? "Marked as In-Progress (saved on pivot)"
-                      : "Mark as In-Progress"}
+                      ? "In-Progress (saved on pivot)"
+                      : "Mark In-Progress"}
                   </button>
                   {!hasAnyExperiment && (
                     <button
@@ -195,36 +220,29 @@ export function CareerMapDashboard() {
                         setExperimentRole(activeRole);
                         setActiveTab("experiment");
                       }}
-                      className="text-xs font-medium text-blue-600 hover:underline"
+                      className="text-xs font-medium text-[#B8FF3B] hover:underline"
                     >
-                      Or take the 6-min test drive first →
+                      Or take the 6-min test drive →
                     </button>
                   )}
                 </div>
               </div>
             ) : (
-              <p className="mt-2 text-sm text-slate-600">
+              <p className="mt-3 text-sm text-zinc-400">
                 All required activities for this plan are satisfied by your
-                demonstrated evidence!
+                demonstrated evidence.
               </p>
             )}
           </div>
 
-          {/* Clickable Skill Evidence Matrix */}
-          <div className="rounded-xl border border-slate-200 bg-white p-6">
+          {/* Clickable Skill Matrix */}
+          <div className="rounded-2xl border border-zinc-800 bg-[#111114] p-6">
             <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  Required Skills for {ROLES[activePlan.roleId].title}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Click any skill to inspect its supporting work, feedback, and
-                  next gap.
-                </p>
-              </div>
-              <span className="font-mono text-xs text-slate-500">
-                {activePlan.carriedForwardSkills.length}/
-                {ROLES[activePlan.roleId].requiredSkillIds.length} evidenced
+              <h3 className="text-base font-bold text-white">
+                Skill Evidence ({ROLES[activePlan.roleId].title})
+              </h3>
+              <span className="font-mono text-xs text-zinc-500">
+                Click any skill
               </span>
             </div>
 
@@ -242,25 +260,25 @@ export function CareerMapDashboard() {
                     key={skillId}
                     type="button"
                     onClick={() => setSelectedSkillId(skillId)}
-                    className={`flex flex-col items-start justify-between rounded-lg border p-3.5 text-left transition hover:border-blue-400 hover:bg-blue-50/30 ${
+                    className={`flex flex-col items-start justify-between rounded-xl border p-3.5 text-left transition hover:border-[#B8FF3B]/50 ${
                       isCarried
-                        ? "border-blue-200 bg-blue-50/40"
-                        : "border-slate-200 bg-white"
+                        ? "border-[#B8FF3B]/40 bg-[#B8FF3B]/5"
+                        : "border-zinc-800 bg-zinc-950/60"
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
                       <EvidenceBadge level={ev?.level ?? "not-started"} />
                       {skill.category === "shared" && (
-                        <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                          Transferable
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                          Shared
                         </span>
                       )}
                     </div>
-                    <span className="mt-2 text-sm font-medium text-slate-900">
+                    <span className="mt-2.5 text-sm font-semibold text-zinc-100">
                       {skill.name}
                     </span>
-                    <span className="mt-1 text-xs text-slate-500">
-                      {ev ? "Inspect evidence →" : "View next gap →"}
+                    <span className="mt-1 text-xs text-zinc-500">
+                      {ev ? "Open evidence →" : "View gap →"}
                     </span>
                   </button>
                 );
@@ -269,13 +287,13 @@ export function CareerMapDashboard() {
           </div>
         </div>
 
-        {/* Right: "What if?" Planner Controls */}
-        <div className="space-y-4 lg:col-span-5">
-          <div className="rounded-xl border border-slate-200 bg-white p-6">
+        {/* Right: "What if?" Planner */}
+        <div className="lg:col-span-5">
+          <div className="rounded-2xl border border-zinc-800 bg-[#111114] p-6">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-blue-600" />
-                <h3 className="text-base font-semibold text-slate-900">
+                <SlidersHorizontal className="h-4 w-4 text-[#B8FF3B]" />
+                <h3 className="text-base font-bold text-white">
                   “What if?” Planner
                 </h3>
               </div>
@@ -283,27 +301,26 @@ export function CareerMapDashboard() {
                 <button
                   type="button"
                   onClick={resetWhatIf}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-white"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Reset
                 </button>
               )}
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Test a life or career pivot. FORK shows what carries forward, what
-              changes, and why.
+            <p className="mt-1 text-xs text-zinc-400">
+              Change your time or direction to preview what carries forward.
             </p>
 
-            {/* Quick-action buttons from spec */}
+            {/* Quick-click presets */}
             <div className="mt-4 space-y-2.5">
               <button
                 type="button"
                 onClick={() => setWhatIfHours(3)}
-                className={`flex w-full items-center justify-between rounded-lg border px-3.5 py-2.5 text-left text-xs font-medium transition ${
+                className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition ${
                   previewHours === 3
-                    ? "border-blue-600 bg-blue-50 text-blue-700"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                    ? "border-[#B8FF3B] bg-[#B8FF3B]/10 text-[#B8FF3B]"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700"
                 }`}
               >
                 <span className="flex items-center gap-2">
@@ -316,27 +333,27 @@ export function CareerMapDashboard() {
               <button
                 type="button"
                 onClick={() => setWhatIfRole(otherRole)}
-                className={`flex w-full items-center justify-between rounded-lg border px-3.5 py-2.5 text-left text-xs font-medium transition ${
+                className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition ${
                   previewRole === otherRole
-                    ? "border-blue-600 bg-blue-50 text-blue-700"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                    ? "border-[#B8FF3B] bg-[#B8FF3B]/10 text-[#B8FF3B]"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700"
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <GitFork className="h-3.5 w-3.5" />
                   “I want to explore {ROLES[otherRole].title} instead.”
                 </span>
-                <span className="text-[11px]">Pivot</span>
+                <span className="font-mono text-[11px]">Pivot</span>
               </button>
             </div>
 
-            {/* Fine-grained controls */}
-            <div className="mt-5 space-y-4 border-t border-slate-100 pt-4">
+            {/* Sliders & Role Toggle */}
+            <div className="mt-5 space-y-4 border-t border-zinc-800/80 pt-4">
               <div>
-                <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-                  <span>Weekly study time</span>
-                  <span className="font-mono font-semibold text-blue-600">
-                    {previewHours} hrs/week
+                <div className="flex items-center justify-between text-xs font-medium text-zinc-300">
+                  <span>Weekly study budget</span>
+                  <span className="font-mono font-bold text-[#B8FF3B]">
+                    {previewHours} hrs/wk
                   </span>
                 </div>
                 <input
@@ -346,46 +363,41 @@ export function CareerMapDashboard() {
                   step={1}
                   value={previewHours}
                   onChange={(e) => setWhatIfHours(Number(e.target.value))}
-                  className="mt-2 w-full accent-blue-600"
+                  className="mt-2 w-full accent-[#B8FF3B]"
                 />
               </div>
 
-              <div>
-                <span className="block text-xs font-medium text-slate-700">
-                  Target direction
-                </span>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                  {(["data-analyst", "ux-designer"] as RoleId[]).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setWhatIfRole(r)}
-                      className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
-                        previewRole === r
-                          ? "border-blue-600 bg-blue-600 text-white"
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      {ROLES[r].title}
-                    </button>
-                  ))}
-                </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(["data-analyst", "ux-designer"] as RoleId[]).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setWhatIfRole(r)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      previewRole === r
+                        ? "border-[#B8FF3B] bg-[#B8FF3B] text-zinc-950"
+                        : "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700"
+                    }`}
+                  >
+                    {ROLES[r].title}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Explanation Box */}
+            {/* Live Explanation */}
             <div
               key={`${previewRole}-${previewHours}`}
-              className="mt-5 rounded-lg border border-blue-100 bg-blue-50/60 p-4 animate-plan-change"
+              className="mt-5 rounded-xl border border-zinc-800 bg-zinc-950 p-4 animate-plan-change"
             >
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+              <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#B8FF3B]">
                 <Sparkles className="h-3.5 w-3.5" />
-                {isComparing ? "What changes in this pivot" : "Current plan logic"}
+                {isComparing ? "Pivot Breakdown" : "Plan Logic"}
               </div>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-700">
+              <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-zinc-300">
                 {revisedPlan.explanations.map((exp, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B8FF3B]" />
                     <span>{exp}</span>
                   </li>
                 ))}
@@ -395,9 +407,9 @@ export function CareerMapDashboard() {
                 <button
                   type="button"
                   onClick={applyPivot}
-                  className="mt-4 w-full rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-blue-700"
+                  className="mt-4 w-full rounded-xl bg-[#B8FF3B] px-3 py-2.5 text-xs font-bold text-zinc-950 transition hover:bg-[#c8ff63]"
                 >
-                  Apply this pivot to my active plan
+                  Apply this pivot
                 </button>
               )}
             </div>
@@ -405,22 +417,22 @@ export function CareerMapDashboard() {
         </div>
       </div>
 
-      {/* Side-by-Side Original vs Revised Plan Comparison */}
-      <div
+      {/* Side-by-Side Comparison */}
+      <section
         key={`plan-grid-${previewRole}-${previewHours}`}
-        className="rounded-xl border border-slate-200 bg-white p-6 animate-plan-change"
+        className="rounded-2xl border border-zinc-800 bg-[#111114] p-6 animate-plan-change"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-blue-600" />
-            <h3 className="text-base font-semibold text-slate-900">
+            <Layers className="h-4 w-4 text-[#B8FF3B]" />
+            <h3 className="text-base font-bold text-white">
               {isComparing
-                ? "Side-by-Side Comparison: Original vs. Revised Plan"
-                : `Active Learning Sequence (${ROLES[originalPlan.roleId].title})`}
+                ? "Original vs. Revised Plan"
+                : `Learning Sequence · ${ROLES[originalPlan.roleId].title}`}
             </h3>
           </div>
-          <span className="text-xs text-slate-500">
-            Ordered by prerequisites · Never shrinks work hours artificially
+          <span className="font-mono text-[11px] text-zinc-500">
+            Ordered by prerequisites
           </span>
         </div>
 
@@ -430,20 +442,20 @@ export function CareerMapDashboard() {
           }`}
         >
           {/* Original Plan */}
-          <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
               <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  {isComparing ? "Original Plan" : "Current Plan"}
+                <span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+                  {isComparing ? "Original" : "Active"}
                 </span>
-                <div className="text-sm font-semibold text-slate-900">
+                <div className="text-sm font-bold text-white">
                   {ROLES[originalPlan.roleId].title} ·{" "}
-                  {originalPlan.weeklyHours}h/week
+                  {originalPlan.weeklyHours}h/wk
                 </div>
               </div>
-              <div className="text-right font-mono text-xs text-slate-600">
-                <div>{originalPlan.totalRemainingHours}h left</div>
-                <div>{originalPlan.estimatedWeeks} weeks</div>
+              <div className="text-right font-mono text-xs text-zinc-400">
+                <div>{originalPlan.totalRemainingHours}h</div>
+                <div>{originalPlan.estimatedWeeks} wks</div>
               </div>
             </div>
 
@@ -451,22 +463,22 @@ export function CareerMapDashboard() {
               {originalPlan.activities.map((act) => (
                 <div
                   key={act.id}
-                  className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 text-xs"
+                  className="flex items-start justify-between gap-3 rounded-lg border border-zinc-800/80 bg-[#111114] p-3 text-xs"
                 >
                   <div>
-                    <div className="flex items-center gap-1.5 font-medium text-slate-900">
+                    <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
                       {act.status === "completed-via-evidence" && (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-blue-600" />
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#B8FF3B]" />
                       )}
                       {act.title}
                     </div>
-                    <div className="mt-0.5 text-slate-500">
+                    <div className="mt-0.5 text-zinc-500">
                       {act.skillIds.map(getSkillName).join(" · ")}
                     </div>
                   </div>
-                  <div className="shrink-0 text-right font-mono text-[11px] text-slate-500">
+                  <div className="shrink-0 text-right font-mono text-[11px] text-zinc-400">
                     {act.status === "completed-via-evidence" ? (
-                      <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700">
+                      <span className="rounded bg-[#B8FF3B]/15 px-1.5 py-0.5 text-[#B8FF3B]">
                         Credited
                       </span>
                     ) : (
@@ -480,23 +492,23 @@ export function CareerMapDashboard() {
             </div>
           </div>
 
-          {/* Revised Plan (when comparing) */}
+          {/* Revised Plan */}
           {isComparing && (
-            <div className="rounded-lg border border-blue-200 bg-blue-50/30 p-4">
-              <div className="flex items-center justify-between border-b border-blue-200 pb-2.5">
+            <div className="rounded-xl border border-[#B8FF3B]/35 bg-[#B8FF3B]/[0.03] p-4">
+              <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
                 <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-blue-600">
-                    Revised Plan (What-If)
+                  <span className="font-mono text-[10px] uppercase tracking-widest text-[#B8FF3B]">
+                    Revised (What-If)
                   </span>
-                  <div className="text-sm font-semibold text-slate-900">
+                  <div className="text-sm font-bold text-white">
                     {ROLES[revisedPlan.roleId].title} ·{" "}
-                    {revisedPlan.weeklyHours}h/week
+                    {revisedPlan.weeklyHours}h/wk
                   </div>
                 </div>
-                <div className="text-right font-mono text-xs text-blue-700">
-                  <div>{revisedPlan.totalRemainingHours}h left</div>
-                  <div className="font-semibold">
-                    {revisedPlan.estimatedWeeks} weeks
+                <div className="text-right font-mono text-xs text-[#B8FF3B]">
+                  <div>{revisedPlan.totalRemainingHours}h</div>
+                  <div className="font-bold">
+                    {revisedPlan.estimatedWeeks} wks
                   </div>
                 </div>
               </div>
@@ -509,32 +521,32 @@ export function CareerMapDashboard() {
                   return (
                     <div
                       key={act.id}
-                      className="flex items-start justify-between gap-3 rounded-lg border border-blue-100 bg-white p-3 text-xs"
+                      className="flex items-start justify-between gap-3 rounded-lg border border-zinc-800 bg-[#111114] p-3 text-xs"
                     >
                       <div>
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-slate-900">
+                        <div className="flex flex-wrap items-center gap-1.5 font-semibold text-zinc-100">
                           {act.status === "completed-via-evidence" && (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-blue-600" />
+                            <CheckCircle2 className="h-3.5 w-3.5 text-[#B8FF3B]" />
                           )}
                           {act.title}
                           {act.status === "completed-via-evidence" && (
-                            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                            <span className="rounded bg-[#B8FF3B]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#B8FF3B]">
                               Carries forward
                             </span>
                           )}
                           {isNewModule && (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                            <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200">
                               New
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 text-slate-500">
+                        <div className="mt-0.5 text-zinc-500">
                           {act.skillIds.map(getSkillName).join(" · ")}
                         </div>
                       </div>
-                      <div className="shrink-0 text-right font-mono text-[11px] text-slate-600">
+                      <div className="shrink-0 text-right font-mono text-[11px] text-zinc-300">
                         {act.status === "completed-via-evidence" ? (
-                          <span className="text-blue-700">Credited</span>
+                          <span className="text-[#B8FF3B]">Credited</span>
                         ) : (
                           <span>
                             {act.hours}h · Wk {act.startWeek}–{act.endWeek}
@@ -548,15 +560,15 @@ export function CareerMapDashboard() {
                 {revisedPlan.pausedActivities.map((paused) => (
                   <div
                     key={paused.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-xs text-slate-500"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-zinc-700 bg-zinc-950 p-3 text-xs text-zinc-400"
                   >
                     <div>
-                      <span className="font-medium text-slate-700">
+                      <span className="font-medium text-zinc-200">
                         {paused.title}
                       </span>{" "}
-                      — stays saved, leaves active plan
+                      — saved, leaves active plan
                     </div>
-                    <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                    <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
                       Saved
                     </span>
                   </div>
@@ -565,7 +577,7 @@ export function CareerMapDashboard() {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       <SkillEvidenceModal
         skillId={selectedSkillId}

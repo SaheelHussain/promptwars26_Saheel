@@ -26,7 +26,7 @@ const NAV_ITEMS: {
   { id: "map", label: "Career Map", icon: Map },
   { id: "discover", label: "Discover", icon: Compass },
   { id: "experiment", label: "Test Drives", icon: FlaskConical },
-  { id: "showcase", label: "Evidence Profile", icon: Award },
+  { id: "showcase", label: "Evidence", icon: Award },
   { id: "opportunities", label: "Opportunities", icon: Briefcase },
 ];
 
@@ -37,56 +37,27 @@ export default function HomePage() {
   const completedCount = Object.keys(submissions).length;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <div className="min-h-screen bg-[#09090B] text-zinc-100">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090B]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <GitFork className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#B8FF3B] text-zinc-950">
+              <GitFork className="h-5 w-5 stroke-[2.25]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-slate-900">
-                  FORK
-                </h1>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
-                  Career OS
-                </span>
-              </div>
-              <p className="hidden text-xs text-slate-500 sm:block">
-                Try the work. Discover your strengths. Build a career plan that
-                adapts to your life.
-              </p>
+            <div className="flex items-center gap-2.5">
+              <span className="text-base font-bold tracking-tight text-white">
+                FORK
+              </span>
+              <span className="hidden rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-widest text-zinc-400 sm:inline-block">
+                Career OS
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadDemoState}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 transition hover:bg-blue-100"
-              title="Populate a realistic student profile with completed Data Analyst evidence to test pivoting"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Load Demo State
-            </button>
-            <button
-              type="button"
-              onClick={resetAll}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
-              title="Reset local progress"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </button>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          {/* Center Nav Pills */}
           <nav
-            className="-mb-px flex gap-1 overflow-x-auto"
+            className="hidden items-center gap-1 rounded-full border border-zinc-800 bg-zinc-900/70 p-1 md:flex"
             aria-label="Primary journey navigation"
           >
             {NAV_ITEMS.map((item) => {
@@ -97,19 +68,71 @@ export default function HomePage() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                     active
-                      ? "border-blue-600 text-blue-600"
-                      : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                      ? "bg-[#B8FF3B] text-zinc-950 font-semibold"
+                      : "text-zinc-400 hover:text-white"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
                   {item.label}
                   {item.id === "experiment" && completedCount > 0 && (
-                    <span className="rounded-full bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] text-blue-700">
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
+                        active
+                          ? "bg-zinc-950/15 text-zinc-950"
+                          : "bg-zinc-800 text-[#B8FF3B]"
+                      }`}
+                    >
                       {completedCount}/2
                     </span>
                   )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Utility Controls */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadDemoState}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-[#B8FF3B] transition hover:border-[#B8FF3B]/50 hover:bg-zinc-800"
+              title="Load sample Data Analyst progress to test pivoting"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Demo Data
+            </button>
+            <button
+              type="button"
+              onClick={resetAll}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-400 transition hover:text-white"
+              title="Reset local progress"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Nav */}
+        <div className="border-t border-zinc-900 px-4 py-2 md:hidden">
+          <nav className="flex gap-1 overflow-x-auto">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? "bg-[#B8FF3B] text-zinc-950 font-semibold"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {item.label}
                 </button>
               );
             })}
@@ -118,7 +141,7 @@ export default function HomePage() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {activeTab === "map" && <CareerMapDashboard />}
         {activeTab === "discover" && <DiscoverView />}
         {activeTab === "experiment" && <ExperimentView />}

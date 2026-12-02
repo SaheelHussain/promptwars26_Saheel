@@ -2,7 +2,7 @@
 
 @keyframes planUpdatePulse {
   0% {
-    opacity: 0.45;
+    opacity: 0.4;
     transform: translateY(4px);
   }
   100% {

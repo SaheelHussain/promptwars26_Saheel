@@ -4,6 +4,7 @@
 # Next.js build output
 /.next/
 out/
+*.tsbuildinfo
 
 # Local environment files
 .env*.local

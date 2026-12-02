@@ -9,26 +9,26 @@ export function EvidenceBadge({ level }: { level: EvidenceLevel }) {
   switch (level) {
     case "assessed":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#B8FF3B]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#B8FF3B] ring-1 ring-inset ring-[#B8FF3B]/30">
           <CheckCircle2 className="h-3 w-3" />
-          Assessed in this task
+          Assessed
         </span>
       );
     case "practised":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300">
+        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200 ring-1 ring-inset ring-zinc-700">
           Practised
         </span>
       );
     case "self-reported":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
+        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300 ring-1 ring-inset ring-zinc-700">
           Self-reported
         </span>
       );
     default:
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-500 ring-1 ring-inset ring-slate-200">
+        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2.5 py-0.5 text-[11px] font-medium text-zinc-500 ring-1 ring-inset ring-zinc-800">
           <CircleDashed className="h-3 w-3" />
           Not started
         </span>
@@ -55,56 +55,56 @@ export function SkillEvidenceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+        className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#111114] p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="mb-2 flex items-center gap-2">
               <EvidenceBadge level={level} />
-              <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">
                 {skill.category === "shared"
-                  ? "Transferable skill"
+                  ? "Transferable"
                   : skill.category === "data-analyst"
                   ? "Data Analyst"
                   : "UX Designer"}
               </span>
             </div>
-            <h3 className="text-lg font-semibold text-slate-900">
+            <h3 className="text-lg font-bold tracking-tight text-white">
               {skill.name}
             </h3>
-            <p className="mt-1 text-sm text-slate-600">{skill.description}</p>
+            <p className="mt-1 text-sm text-zinc-400">{skill.description}</p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-white"
             aria-label="Close evidence panel"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="mt-5 space-y-4 border-t border-slate-100 pt-4">
+        <div className="mt-5 space-y-4 border-t border-zinc-800 pt-4">
           {evidence ? (
             <>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Demonstrated Summary
+                <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+                  Demonstrated
                 </p>
-                <p className="mt-1 text-sm text-slate-800">{evidence.summary}</p>
+                <p className="mt-1 text-sm text-zinc-200">{evidence.summary}</p>
               </div>
 
               {evidence.submittedExcerpt && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                    <FileText className="h-3.5 w-3.5 text-blue-600" />
-                    Evidence: Your Submitted Work
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3.5">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#B8FF3B]">
+                    <FileText className="h-3.5 w-3.5" />
+                    Your Submitted Work
                   </p>
-                  <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-700">
+                  <p className="mt-1.5 font-mono text-xs leading-relaxed text-zinc-300">
                     “{evidence.submittedExcerpt}”
                   </p>
                 </div>
@@ -112,30 +112,28 @@ export function SkillEvidenceModal({
 
               {evidence.feedbackQuote && (
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Rubric Feedback
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+                    Feedback
                   </p>
-                  <p className="mt-1 text-sm text-slate-700">
+                  <p className="mt-1 text-sm text-zinc-300">
                     {evidence.feedbackQuote}
                   </p>
                 </div>
               )}
 
-              <div className="rounded-lg bg-blue-50/70 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-                  Next Gap to Close
+              <div className="rounded-xl border border-[#B8FF3B]/25 bg-[#B8FF3B]/5 p-3.5">
+                <p className="font-mono text-[10px] uppercase tracking-widest text-[#B8FF3B]">
+                  Next Gap
                 </p>
-                <p className="mt-1 text-sm text-slate-800">
-                  {evidence.nextGap}
-                </p>
+                <p className="mt-1 text-sm text-zinc-200">{evidence.nextGap}</p>
               </div>
             </>
           ) : (
-            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-              <p className="font-medium text-slate-800">
-                No evidence recorded yet for this skill.
+            <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950 p-4 text-sm text-zinc-400">
+              <p className="font-medium text-zinc-200">
+                No evidence recorded yet.
               </p>
-              <p className="mt-1">
+              <p className="mt-1 text-xs text-zinc-400">
                 Next gap: {skill.nextGapDefault}
               </p>
               {onTryExperiment && (
@@ -144,9 +142,9 @@ export function SkillEvidenceModal({
                     onClose();
                     onTryExperiment();
                   }}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#B8FF3B] px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-[#c8ff63]"
                 >
-                  Try a career experiment
+                  Try career experiment
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               )}
