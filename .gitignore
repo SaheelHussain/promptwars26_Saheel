@@ -1,19 +1,12 @@
-# Dependencies
-/node_modules/
-
-# Next.js build output
+node_modules/
+build/
+dist/
+coverage/
 /.next/
-out/
+/.data/
+.aistudio/artifacts/**/.tempmediaStorage/
 *.tsbuildinfo
-
-# Local environment files
-.env*.local
-
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS and editor files
 .DS_Store
-*.pem
+*.log
+.env*
+!.env.example

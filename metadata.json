@@ -1,0 +1,6 @@
+{
+  "name": "FORK — Career OS",
+  "description": "Try realistic career experiments, gather verifiable skill evidence, and build an adaptive career plan that adjusts when your life or direction changes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

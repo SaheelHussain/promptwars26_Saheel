@@ -1,149 +1,171 @@
-"use client";
+import React, { useState } from 'react';
+import { ExternalLink, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
+import { OPPORTUNITIES, ROLES, SKILL_BY_ID } from '../lib/catalog';
+import type { RoleId, SkillEvidenceRecord } from '../lib/types';
 
-import React from "react";
-import {
-  Briefcase,
-  CheckCircle2,
-  CircleDashed,
-  Clock,
-  ExternalLink,
-} from "lucide-react";
-import { OPPORTUNITIES, ROLES } from "@/data/catalogue";
-import { getSkillName } from "@/lib/planner";
-import { useFork } from "@/lib/store";
+interface OpportunitiesViewProps {
+  targetRole: RoleId;
+  skillEvidence: Record<string, SkillEvidenceRecord>;
+  onOpenCareerMapForRole: (roleId: RoleId) => Promise<void>;
+}
 
-export function OpportunitiesView() {
-  const { activeRole, evidenceBySkill, discovery, setActiveTab } = useFork();
+export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
+  targetRole,
+  skillEvidence,
+  onOpenCareerMapForRole,
+}) => {
+  const [roleFilter, setRoleFilter] = useState<'all' | RoleId>('all');
 
-  const sorted = [...OPPORTUNITIES].sort((a, b) =>
-    a.role === activeRole ? -1 : b.role === activeRole ? 1 : 0
-  );
+  const items = OPPORTUNITIES.filter((o) => roleFilter === 'all' || o.roleId === roleFilter);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-[#111114] p-6">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF3B]/15 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#B8FF3B]">
-            <Briefcase className="h-3.5 w-3.5" />
-            Opportunities
-          </span>
-          <h2 className="mt-2 text-2xl font-bold text-white">
+    <div className="space-y-8">
+      <section className="bg-[#141414] border border-white/15 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1 max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#A0F532]">
+            Curated opportunities · Demo listings &amp; verified external resources
+          </p>
+          <h1 className="font-display text-3xl sm:text-4xl uppercase tracking-tight text-white">
             Matched to Your Evidence
-          </h2>
-          <p className="mt-1 text-sm text-zinc-400">
-            See what you’ve already proved and what gaps remain.
+          </h1>
+          <p className="text-sm text-zinc-300">
+            Requirements are checked directly against what you have demonstrated — clearly showing remaining gaps rather than inflated match scores.
           </p>
         </div>
-        <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-400">
-          Demo Data
-        </span>
-      </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {sorted.map((opp) => {
-          const matched = opp.requiredSkillIds.filter((sid) => {
-            const ev = evidenceBySkill[sid];
-            return ev && (ev.level === "assessed" || ev.level === "practised");
-          });
-          const gaps = opp.requiredSkillIds.filter(
-            (sid) => !matched.includes(sid)
-          );
-          const fitsTime = opp.estimatedHoursPerWeek <= discovery.weeklyHours;
-
-          return (
-            <div
-              key={opp.id}
-              className={`flex flex-col justify-between rounded-2xl border bg-[#111114] p-6 ${
-                opp.role === activeRole
-                  ? "border-[#B8FF3B]/40"
-                  : "border-zinc-800"
+        <div className="inline-flex items-center p-1 bg-[#1A1A1A] rounded-xl border border-white/15 self-start sm:self-center shrink-0">
+          {(['all', 'data_analyst', 'ux_designer'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setRoleFilter(tab)}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                roleFilter === tab
+                  ? 'bg-[#A0F532] text-[#0B0B0B]'
+                  : 'text-zinc-300 hover:text-white'
               }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#B8FF3B]">
-                    {ROLES[opp.role].title} · {opp.type}
-                  </span>
-                  <span className="font-mono text-xs font-bold text-white">
-                    {matched.length}/{opp.requiredSkillIds.length} matched
-                  </span>
-                </div>
+              {tab === 'all' ? 'All Roles' : ROLES[tab].title}
+            </button>
+          ))}
+        </div>
+      </section>
 
-                <h3 className="mt-2 text-base font-bold text-white">
-                  {opp.title}
-                </h3>
-                <p className="text-xs text-zinc-500">{opp.organization}</p>
-                <p className="mt-2 text-sm text-zinc-400">{opp.summary}</p>
+      <div className="grid grid-cols-1 gap-5">
+        {items.map((opp) => {
+          const matchedSkills = opp.requiredSkillIds.filter((id) => {
+            const level = skillEvidence[id]?.level;
+            return level === 'assessed_in_task' || level === 'practised';
+          });
+          const gapSkills = opp.requiredSkillIds.filter((id) => !matchedSkills.includes(id));
 
-                <div className="mt-4 space-y-2.5 border-t border-zinc-800/80 pt-3 text-xs">
-                  <div>
-                    <span className="font-semibold text-zinc-300">
-                      Matched:
-                    </span>
-                    {matched.length > 0 ? (
-                      <ul className="mt-1 space-y-1">
-                        {matched.map((sid) => (
-                          <li
-                            key={sid}
-                            className="flex items-center gap-1.5 text-[#B8FF3B]"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                            {getSkillName(sid)}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="mt-1 text-zinc-500">None yet</p>
+          return (
+            <article
+              key={opp.id}
+              className="bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                    <span className="font-bold text-white">{opp.listingType}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{ROLES[opp.roleId].title}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{opp.locationOrFormat}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums">{opp.timeCommitment}</span>
+                    {opp.roleId === targetRole && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#A0F532] font-semibold">Matches active destination</span>
+                      </>
                     )}
                   </div>
-
-                  <div>
-                    <span className="font-semibold text-zinc-300">Gaps:</span>
-                    {gaps.length > 0 ? (
-                      <ul className="mt-1 space-y-1">
-                        {gaps.map((sid) => (
-                          <li
-                            key={sid}
-                            className="flex items-center gap-1.5 text-zinc-400"
-                          >
-                            <CircleDashed className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
-                            {getSkillName(sid)}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="mt-1 text-[#B8FF3B]">All matched</p>
-                    )}
-                  </div>
+                  <h2 className="text-lg font-bold text-white">{opp.title}</h2>
+                  <p className="text-xs text-zinc-400">{opp.organization}</p>
                 </div>
-              </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-zinc-800/80 pt-3 font-mono text-[11px] text-zinc-500">
-                <span className="flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" />
-                  {opp.estimatedHoursPerWeek}h/wk
-                  {!fitsTime && (
-                    <span className="text-zinc-400">
-                      (&gt;{discovery.weeklyHours}h)
-                    </span>
-                  )}
-                </span>
-                <div className="flex items-center gap-3">
-                  <span>Checked {opp.lastChecked}</span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("map")}
-                    className="inline-flex items-center gap-1 font-sans text-xs font-semibold text-[#B8FF3B] hover:underline"
+                <div className="text-right space-y-1 shrink-0">
+                  <a
+                    href={opp.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-full transition-colors"
                   >
-                    Plan gaps
-                    <ExternalLink className="h-3 w-3" />
-                  </button>
+                    {opp.listingType === 'Demo Listing' ? 'Preview reference' : 'Open resource'}
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                  <p className="text-[11px] text-zinc-500">Link checked: {opp.linkCheckedAt}</p>
                 </div>
               </div>
-            </div>
+
+              <p className="text-sm text-zinc-300">{opp.summary}</p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-[#E9FFCF] text-[#0B0B0B] border-2 border-[#0B0B0B] rounded-xl p-4 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>
+                      Matched by your evidence ({matchedSkills.length}/{opp.requiredSkillIds.length})
+                    </span>
+                  </div>
+                  {matchedSkills.length > 0 ? (
+                    <ul className="space-y-1 text-xs font-medium">
+                      {matchedSkills.map((id) => (
+                        <li key={id}>
+                          {SKILL_BY_ID[id]?.name ?? id} —{' '}
+                          <span className="font-bold">
+                            {skillEvidence[id]?.level === 'assessed_in_task'
+                              ? 'Assessed in task'
+                              : 'Practised'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-[#0B0B0B]/80">
+                      No verified evidence matched yet — run the {ROLES[opp.roleId].title} experiment to verify your first skills.
+                    </p>
+                  )}
+                </div>
+
+                <div className="bg-[#1A1A1A] border border-white/15 rounded-xl p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                      <span>Remaining gaps ({gapSkills.length})</span>
+                    </div>
+                    {gapSkills.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCareerMapForRole(opp.roleId)}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#A0F532] hover:underline cursor-pointer"
+                      >
+                        Close gaps in Career Map
+                        <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  {gapSkills.length > 0 ? (
+                    <ul className="space-y-1 text-xs text-zinc-300">
+                      {gapSkills.map((id) => (
+                        <li key={id}>
+                          {SKILL_BY_ID[id]?.name ?? id}
+                          {skillEvidence[id]?.level === 'self_reported' ? ' (Self-reported only)' : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-zinc-300">
+                      All listed skill requirements have task or practice evidence attached.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </article>
           );
         })}
       </div>
     </div>
   );
-}
+};

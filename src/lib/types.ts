@@ -1,111 +1,176 @@
-export type RoleId = "data-analyst" | "ux-designer";
+export type RoleId = 'data_analyst' | 'ux_designer';
 
 export type EvidenceLevel =
-  | "not-started"
-  | "self-reported"
-  | "practised"
-  | "assessed";
+  | 'assessed_in_task'
+  | 'practised'
+  | 'self_reported'
+  | 'not_evidenced';
+
+export type EnjoymentChoice = 'yes' | 'somewhat' | 'no';
 
 export interface SkillDefinition {
   id: string;
   name: string;
-  category: "shared" | RoleId;
-  description: string;
-  nextGapDefault: string;
+  roles: RoleId[];
+  summary: string;
+  transferableNote?: string;
+  defaultNextGap: string;
 }
 
 export interface LearningActivity {
   id: string;
   title: string;
-  role: RoleId | "shared";
-  skillIds: string[];
-  hours: number;
-  prerequisites: string[]; // activity IDs
-  resourceTitle: string;
-  resourceProvider: string;
-  resourceCost: "Free" | "Paid";
+  roleId: RoleId;
+  skillId: string;
+  estimatedHours: number;
+  prerequisites: string[];
+  type: 'experiment' | 'practice' | 'project' | 'concept';
+  isCore: boolean;
   description: string;
+  deliverable: string;
 }
 
-export interface RubricFeedbackItem {
+export interface StructuredFeedbackItem {
   criterion: string;
-  status: "strong" | "developing" | "missing";
   evidence_quote: string;
   feedback: string;
   next_action: string;
 }
 
-export interface SkillEvidence {
+export interface DeterministicCheckItem {
+  id: string;
+  label: string;
+  expected: string;
+  submitted: string;
+  passed: boolean;
+  explanation: string;
+}
+
+export interface DeterministicAnalystResult {
+  passedCount: number;
+  totalCount: number;
+  checks: DeterministicCheckItem[];
+}
+
+export interface AnalystSubmissionInput {
+  largestDropoffStage: string;
+  largestDropoffPercent: string;
+  overallConversionPercent: string;
+  mobileConversionPercent: string;
+  explanation: string;
+}
+
+export interface UxSubmissionInput {
+  topIssues: string[];
+  prioritizedChange: string;
+  usabilityReasoning: string;
+  tradeoffAnalysis: string;
+}
+
+export interface ReflectionInput {
+  enjoyed: EnjoymentChoice;
+  feltDifficult: string;
+  notes: string;
+}
+
+export interface ExperimentAssessment {
+  roleId: RoleId;
+  submittedAt: string;
+  rawInput: AnalystSubmissionInput | UxSubmissionInput;
+  deterministicResult?: DeterministicAnalystResult;
+  aiSummary: string;
+  rubricFeedback: StructuredFeedbackItem[];
+  assessedSkills: {
+    skillId: string;
+    level: EvidenceLevel;
+    headline: string;
+    evidenceNote: string;
+    nextGap: string;
+  }[];
+  reflection?: ReflectionInput & { recordedAt: string };
+}
+
+export interface SkillEvidenceRecord {
   skillId: string;
   level: EvidenceLevel;
-  summary: string;
-  sourceExperimentId?: RoleId;
-  submittedExcerpt?: string;
-  feedbackQuote?: string;
+  headline: string;
+  evidenceNote: string;
   nextGap: string;
-  updatedAt: string;
+  sourceRole?: RoleId;
+  updatedAt?: string;
+  supportingQuotes?: StructuredFeedbackItem[];
+  deterministicChecks?: DeterministicCheckItem[];
+  rawSubmissionSummary?: string;
 }
 
-export interface ExperimentReflection {
-  roleId: RoleId;
-  enjoyment: 1 | 2 | 3 | 4 | 5;
-  enjoyedText: string;
-  difficultText: string;
-  completedAt: string;
-}
-
-export interface ExperimentSubmission {
-  roleId: RoleId;
-  answers: Record<string, string>;
-  deterministicScore?: {
-    correct: number;
-    total: number;
-    details: { label: string; expected: string; actual: string; passed: boolean }[];
-  };
-  feedback: RubricFeedbackItem[];
-  performanceScore: number; // 0-100, kept strictly separate from enjoyment
-  evaluatedBy: "gemini" | "rubric-engine";
-  submittedAt: string;
-}
-
-export interface DiscoveryProfile {
-  name: string;
+export interface DiscoverProfile {
   interests: string[];
-  experienceLevel: "none" | "some-classes" | "built-projects";
+  experienceLevel: 'none' | 'class_projects' | 'club_or_internship';
   weeklyHours: number;
-  budget: "free-only" | "under-50" | "flexible";
-  completed: boolean;
+  monthlyBudget: 'free_only' | 'under_30' | 'flexible';
+  goalStatement: string;
+  recommendations?: {
+    roleId: RoleId;
+    reason: string;
+    firstSignalToWatch: string;
+  }[];
+  updatedAt?: string;
+}
+
+export interface ScheduledActivity extends LearningActivity {
+  status: 'completed' | 'active' | 'queued';
+  startWeek: number;
+  endWeek: number;
+  hoursRemaining: number;
+}
+
+export interface PlanSnapshot {
+  id: string;
+  targetRole: RoleId;
+  weeklyHours: number;
+  scopeMode: 'full' | 'focused';
+  createdAt: string;
+  totalHoursRemaining: number;
+  totalWeeks: number;
+  activities: ScheduledActivity[];
+  carriedSkillIds: string[];
+  requiredSkillIds: string[];
+}
+
+export interface PlanDiff {
+  original: PlanSnapshot;
+  revised: PlanSnapshot;
+  carriedForwardSkills: { skillId: string; name: string; level: EvidenceLevel }[];
+  newSkillsRequired: { skillId: string; name: string }[];
+  savedPausedActivities: { id: string; title: string; skillName: string; roleId: RoleId }[];
+  scheduleImpact: string;
+  explanationLines: string[];
 }
 
 export interface OpportunityItem {
   id: string;
   title: string;
   organization: string;
-  role: RoleId;
-  type: "Micro-internship" | "Campus Project" | "Entry-level Internship";
-  isDemoData: boolean;
-  lastChecked: string;
+  roleId: RoleId;
+  listingType: 'Demo Listing' | 'External Resource';
+  locationOrFormat: string;
+  timeCommitment: string;
   url: string;
+  linkCheckedAt: string;
   requiredSkillIds: string[];
-  estimatedHoursPerWeek: number;
   summary: string;
 }
 
-export interface PlannedActivity extends LearningActivity {
-  status: "completed-via-evidence" | "active" | "paused-on-pivot" | "deferred-by-time";
-  startWeek: number;
-  endWeek: number;
-  reason: string;
-}
-
-export interface CareerPlan {
-  roleId: RoleId;
+export interface WorkspaceState {
+  profile: DiscoverProfile;
+  targetRole: RoleId;
   weeklyHours: number;
-  totalRemainingHours: number;
-  estimatedWeeks: number;
-  activities: PlannedActivity[];
-  carriedForwardSkills: string[];
-  newSkillsRequired: string[];
-  pausedActivities: LearningActivity[];
-  explanations: string[];
+  scopeMode: 'full' | 'focused';
+  completedActivityIds: string[];
+  savedPausedActivityIds: string[];
+  skillEvidence: Record<string, SkillEvidenceRecord>;
+  experiments: Partial<Record<RoleId, ExperimentAssessment>>;
+  currentPlan: PlanSnapshot;
+  previousPlan: PlanSnapshot | null;
+  lastPlanDiff: PlanDiff | null;
 }
