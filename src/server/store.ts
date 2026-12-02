@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { SKILLS } from '../lib/catalog';
-import { buildCareerPlan } from '../lib/planner';
+import { SKILLS } from '../lib/catalog.ts';
+import { buildCareerPlan } from '../lib/planner.ts';
 import type { DiscoverProfile, SkillEvidenceRecord, WorkspaceState } from '../lib/types';
 
 const DATA_DIR = process.env.VERCEL

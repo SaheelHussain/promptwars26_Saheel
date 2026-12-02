@@ -1,9 +1,9 @@
 import dotenv from 'dotenv';
 import express from 'express';
 import path from 'path';
-import { evaluateAnalystNumbers } from './src/lib/analystCheck';
-import { SKILL_BY_ID } from './src/lib/catalog';
-import { buildCareerPlan, diffPlans } from './src/lib/planner';
+import { evaluateAnalystNumbers } from './src/lib/analystCheck.ts';
+import { SKILL_BY_ID } from './src/lib/catalog.ts';
+import { buildCareerPlan, diffPlans } from './src/lib/planner.ts';
 import type {
   AnalystSubmissionInput,
   DiscoverProfile,
@@ -11,13 +11,13 @@ import type {
   ReflectionInput,
   RoleId,
   UxSubmissionInput,
-} from './src/lib/types';
+} from './src/lib/types.ts';
 import {
   evaluateAnalystSubmissionWithAI,
   evaluateUxSubmissionWithAI,
   generateDiscoverReasons,
-} from './src/server/ai';
-import { loadWorkspaceState, resetWorkspaceState, saveWorkspaceState } from './src/server/store';
+} from './src/server/ai.ts';
+import { loadWorkspaceState, resetWorkspaceState, saveWorkspaceState } from './src/server/store.ts';
 
 dotenv.config();
 

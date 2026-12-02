@@ -1,4 +1,4 @@
-import { ACTIVITIES, SKILL_BY_ID, SKILLS } from './catalog';
+import { ACTIVITIES, SKILL_BY_ID, SKILLS } from './catalog.ts';
 import type {
   EvidenceLevel,
   LearningActivity,

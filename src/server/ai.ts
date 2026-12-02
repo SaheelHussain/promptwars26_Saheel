@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { ANALYST_SCENARIO_DATA, UX_FRICTION_POINTS } from '../lib/catalog';
+import { ANALYST_SCENARIO_DATA, UX_FRICTION_POINTS } from '../lib/catalog.ts';
 import type {
   AnalystSubmissionInput,
   DeterministicAnalystResult,
