@@ -19,8 +19,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -30,7 +30,54 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
+      },
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'firebase-firestore',
+                test: /node_modules[\\/](?:@firebase[\\/]firestore|firebase[\\/]firestore)/,
+                priority: 25,
+                maxSize: 400000,
+              },
+              {
+                name: 'firebase-auth',
+                test: /node_modules[\\/](?:@firebase[\\/]auth|firebase[\\/]auth)/,
+                priority: 24,
+              },
+              {
+                name: 'firebase-core',
+                test: /node_modules[\\/](?:@firebase|firebase)/,
+                priority: 20,
+              },
+              {
+                name: 'motion',
+                test: /node_modules[\\/](?:motion|framer-motion)/,
+                priority: 18,
+              },
+              {
+                name: 'react-vendor',
+                test: /node_modules[\\/](?:react|react-dom|scheduler)/,
+                priority: 15,
+              },
+              {
+                name: 'lucide',
+                test: /node_modules[\\/]lucide-react/,
+                priority: 12,
+              },
+              {
+                name: 'vendor',
+                test: /node_modules/,
+                priority: 5,
+                maxSize: 400000,
+              },
+            ],
+          },
+        },
       },
     },
     server: {

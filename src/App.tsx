@@ -7,7 +7,6 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AlertCircle, Bot, Cloud, LogIn, LogOut } from 'lucide-react';
 import { TopNav, type AppView } from './components/TopNav';
-import { CareerAgentDrawer } from './components/CareerAgentDrawer';
 import { CAREER_STAGES, ROLES } from './lib/catalog';
 import {
   auth,
@@ -46,6 +45,11 @@ const EvidenceProfileView = lazy(() =>
 );
 const OpportunitiesView = lazy(() =>
   import('./components/OpportunitiesView').then((module) => ({ default: module.OpportunitiesView }))
+);
+const CareerAgentDrawer = lazy(() =>
+  import('./components/CareerAgentDrawer').then((module) => ({
+    default: module.CareerAgentDrawer,
+  }))
 );
 
 interface ErrorBoundaryState {
@@ -646,12 +650,16 @@ export default function App() {
           )}
         </main>
 
-        <CareerAgentDrawer
-          open={agentOpen}
-          onClose={() => setAgentOpen(false)}
-          onAskAgent={handleAskAgent}
-          onApplyAction={handleApplyAgentAction}
-        />
+        {agentOpen && (
+          <Suspense fallback={null}>
+            <CareerAgentDrawer
+              open={agentOpen}
+              onClose={() => setAgentOpen(false)}
+              onAskAgent={handleAskAgent}
+              onApplyAction={handleApplyAgentAction}
+            />
+          </Suspense>
+        )}
 
         <footer className="border-t border-white/10 bg-[#0B0B0B]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-400">
