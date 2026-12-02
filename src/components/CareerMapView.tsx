@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowUpRight,
@@ -68,6 +68,16 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
   const [submittingProject, setSubmittingProject] = useState(false);
 
   const [updating, setUpdating] = useState(false);
+  const [constraintError, setConstraintError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const valid =
+      currentPlan.carriedSkillIds.includes(selectedSkillId) ||
+      currentPlan.requiredSkillIds.includes(selectedSkillId);
+    if (!valid) {
+      setSelectedSkillId(currentPlan.carriedSkillIds[0] ?? currentPlan.requiredSkillIds[0]);
+    }
+  }, [currentPlan.carriedSkillIds, currentPlan.requiredSkillIds, selectedSkillId]);
 
   const activeTask =
     currentPlan.activities.find((a) => a.status === 'active') ?? currentPlan.activities[0];
@@ -79,9 +89,14 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
     weeklyHours?: number;
     scopeMode?: 'full' | 'focused';
   }) => {
+    setConstraintError(null);
     setUpdating(true);
     try {
       await onChangeConstraints(params);
+    } catch (err) {
+      setConstraintError(
+        err instanceof Error ? err.message : 'Unable to adapt your career plan.'
+      );
     } finally {
       setUpdating(false);
     }
@@ -195,6 +210,16 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
           </div>
         </div>
       </section>
+
+      {constraintError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 p-4 text-xs text-red-200 bg-red-950/60 border border-red-400/40 rounded-2xl"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{constraintError}</span>
+        </div>
+      )}
 
       {/* Main Split: Center Plan + Right "What if?" Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

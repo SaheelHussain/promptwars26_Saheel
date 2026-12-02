@@ -104,7 +104,20 @@ function stripUndefined<T>(value: T): T {
 
 export async function signInWithGoogle() {
   const provider = new GoogleAuthProvider();
-  return signInWithPopup(auth, provider);
+  try {
+    return await signInWithPopup(auth, provider);
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error('Google Sign-In popup was closed before completing.');
+    }
+    if (code === 'auth/unauthorized-domain') {
+      throw new Error(
+        'This domain is not yet added to Firebase Authentication Authorized Domains.'
+      );
+    }
+    throw error;
+  }
 }
 
 export async function signOutGoogle() {

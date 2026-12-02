@@ -38,7 +38,22 @@ import {
   saveWorkspaceState,
 } from './src/server/store.ts';
 
-dotenv.config();
+dotenv.config({ quiet: true });
+
+function sendAiError(
+  res: express.Response,
+  context: string,
+  err: unknown,
+  fallbackMessage: string
+) {
+  const message = err instanceof Error ? err.message : fallbackMessage;
+  if (message.includes('GEMINI_API_KEY is not configured')) {
+    res.status(503).json({ error: message });
+    return;
+  }
+  console.error(`${context} error:`, err);
+  res.status(502).json({ error: message });
+}
 
 const VALID_ROLES: RoleId[] = [
   'data_analyst',
@@ -196,10 +211,7 @@ app.post('/api/discover', async (req, res) => {
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Failed to generate Discover recommendations.';
-    console.error('POST /api/discover error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(res, 'POST /api/discover', err, 'Failed to generate Discover recommendations.');
   }
 });
 
@@ -342,10 +354,12 @@ app.post('/api/experiments/analyst/submit', async (req, res) => {
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Failed to evaluate Data Analyst submission.';
-    console.error('POST /api/experiments/analyst/submit error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(
+      res,
+      'POST /api/experiments/analyst/submit',
+      err,
+      'Failed to evaluate Data Analyst submission.'
+    );
   }
 });
 
@@ -467,9 +481,12 @@ app.post('/api/experiments/ux/submit', async (req, res) => {
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to evaluate UX submission.';
-    console.error('POST /api/experiments/ux/submit error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(
+      res,
+      'POST /api/experiments/ux/submit',
+      err,
+      'Failed to evaluate UX submission.'
+    );
   }
 });
 
@@ -589,9 +606,12 @@ app.post('/api/experiments/swe/submit', async (req, res) => {
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to evaluate Software Engineer submission.';
-    console.error('POST /api/experiments/swe/submit error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(
+      res,
+      'POST /api/experiments/swe/submit',
+      err,
+      'Failed to evaluate Software Engineer submission.'
+    );
   }
 });
 
@@ -711,9 +731,12 @@ app.post('/api/experiments/pm/submit', async (req, res) => {
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to evaluate Product Manager submission.';
-    console.error('POST /api/experiments/pm/submit error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(
+      res,
+      'POST /api/experiments/pm/submit',
+      err,
+      'Failed to evaluate Product Manager submission.'
+    );
   }
 });
 
@@ -965,9 +988,7 @@ app.post('/api/showcase/submit', async (req, res) => {
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to review project deliverable.';
-    console.error('POST /api/showcase/submit error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(res, 'POST /api/showcase/submit', err, 'Failed to review project deliverable.');
   }
 });
 
@@ -983,10 +1004,7 @@ app.post('/api/identity/narrative', async (req, res) => {
     saveWorkspaceState(getWorkspaceId(req, res), nextState);
     res.json(nextState);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Failed to generate identity narrative.';
-    console.error('POST /api/identity/narrative error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(res, 'POST /api/identity/narrative', err, 'Failed to generate identity narrative.');
   }
 });
 
@@ -1003,10 +1021,12 @@ app.post('/api/selection/question', async (req, res) => {
     const question = await generateSelectionQuestionWithAI(opportunity, state);
     res.json(question);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Failed to generate selection prep question.';
-    console.error('POST /api/selection/question error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(
+      res,
+      'POST /api/selection/question',
+      err,
+      'Failed to generate selection prep question.'
+    );
   }
 });
 
@@ -1032,10 +1052,7 @@ app.post('/api/selection/critique', async (req, res) => {
     });
     res.json(critique);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Failed to evaluate practice answer.';
-    console.error('POST /api/selection/critique error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(res, 'POST /api/selection/critique', err, 'Failed to evaluate practice answer.');
   }
 });
 
@@ -1051,9 +1068,7 @@ app.post('/api/agent/assist', async (req, res) => {
     const result = await runCareerAgentWithAI(message.trim(), state);
     res.json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Career Agent failed to respond.';
-    console.error('POST /api/agent/assist error:', err);
-    res.status(502).json({ error: message });
+    sendAiError(res, 'POST /api/agent/assist', err, 'Career Agent failed to respond.');
   }
 });
 

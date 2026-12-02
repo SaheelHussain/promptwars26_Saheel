@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -131,14 +131,17 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
   const [savingReflection, setSavingReflection] = useState(false);
   const [reflectionError, setReflectionError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const nextRef = experiments[activeRole]?.reflection;
+    setEnjoyed(nextRef?.enjoyed ?? 'yes');
+    setFeltDifficult(nextRef?.feltDifficult ?? '');
+    setReflectionNotes(nextRef?.notes ?? '');
+  }, [activeRole, experiments]);
+
   const handleRoleSwitch = (role: RoleId) => {
     setFormError(null);
     setReflectionError(null);
     onSelectRole(role);
-    const nextRef = experiments[role]?.reflection;
-    setEnjoyed(nextRef?.enjoyed ?? 'yes');
-    setFeltDifficult(nextRef?.feltDifficult ?? '');
-    setReflectionNotes(nextRef?.notes ?? '');
   };
 
   const loadAnalystSample = () => {
@@ -1332,7 +1335,13 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onChooseDirectionAndViewMap(activeRole)}
+                  onClick={() => {
+                    void onChooseDirectionAndViewMap(activeRole).catch((err) => {
+                      setReflectionError(
+                        err instanceof Error ? err.message : 'Unable to switch Career Map.'
+                      );
+                    });
+                  }}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-white bg-[#0B0B0B] hover:bg-zinc-800 rounded-full transition-colors cursor-pointer"
                 >
                   Choose {ROLES[activeRole].title} &amp; open Career Map

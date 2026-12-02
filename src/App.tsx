@@ -161,7 +161,10 @@ export default function App() {
 
   const guestStatePromiseRef = useRef<Promise<WorkspaceState> | null>(null);
   const stateRef = useRef<WorkspaceState | null>(null);
-  stateRef.current = state;
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const postWithState = useCallback(
     <T,>(url: string, body?: Record<string, unknown>): Promise<T> => {
