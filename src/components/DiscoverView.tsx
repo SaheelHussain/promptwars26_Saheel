@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { CAREER_STAGES, ROLES } from '../lib/catalog';
 import { buildCareerClaritySnapshot } from '../lib/careerClarity';
+import { CareerWalkthrough } from './CareerWalkthrough';
 import type {
   CareerStage,
   DiscoverProfile,
@@ -646,6 +647,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </div>
         </div>
       </section>
+
+      <CareerWalkthrough />
     </div>
   );
 };
