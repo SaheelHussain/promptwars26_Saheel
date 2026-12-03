@@ -127,7 +127,10 @@ test('persists planner changes per workspace without leaking them to another gue
   const secondResponse = await fetch(`${baseUrl}/api/state`);
   assert.equal(secondResponse.status, 200);
   const secondCookie = workspaceCookie(secondResponse);
-  const secondInitial = (await secondResponse.json()) as { weeklyHours: number };
+  const secondInitial = (await secondResponse.json()) as {
+    weeklyHours: number;
+    stage: string;
+  };
   assert.notEqual(firstCookie, secondCookie);
 
   const updateResponse = await fetch(`${baseUrl}/api/plan/constraints`, {
@@ -136,26 +139,40 @@ test('persists planner changes per workspace without leaking them to another gue
       'Content-Type': 'application/json',
       Cookie: firstCookie,
     },
-    body: JSON.stringify({ weeklyHours: 3 }),
+    body: JSON.stringify({ weeklyHours: 3, stage: 'internship' }),
   });
   assert.equal(updateResponse.status, 200);
   const updated = (await updateResponse.json()) as {
     weeklyHours: number;
+    stage: string;
+    profile: { stage: string };
     currentPlan: { totalHoursRemaining: number; totalWeeks: number };
   };
   assert.equal(updated.weeklyHours, 3);
+  assert.equal(updated.stage, 'internship');
+  assert.equal(updated.profile.stage, 'internship');
   assert.equal(updated.currentPlan.totalHoursRemaining, firstInitial.currentPlan.totalHoursRemaining);
   assert.ok(updated.currentPlan.totalWeeks > firstInitial.currentPlan.totalWeeks);
 
   const firstReload = await fetch(`${baseUrl}/api/state`, {
     headers: { Cookie: firstCookie },
   });
-  assert.equal((await firstReload.json()).weeklyHours, 3);
+  const firstReloadedState = (await firstReload.json()) as {
+    weeklyHours: number;
+    stage: string;
+  };
+  assert.equal(firstReloadedState.weeklyHours, 3);
+  assert.equal(firstReloadedState.stage, 'internship');
 
   const secondReload = await fetch(`${baseUrl}/api/state`, {
     headers: { Cookie: secondCookie },
   });
-  assert.equal((await secondReload.json()).weeklyHours, secondInitial.weeklyHours);
+  const secondReloadedState = (await secondReload.json()) as {
+    weeklyHours: number;
+    stage: string;
+  };
+  assert.equal(secondReloadedState.weeklyHours, secondInitial.weeklyHours);
+  assert.equal(secondReloadedState.stage, secondInitial.stage);
 });
 
 test('requires a correct knowledge check before recording practice evidence', async () => {

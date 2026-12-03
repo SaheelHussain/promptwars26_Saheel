@@ -15,7 +15,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { CAREER_STAGES, ROLES, SKILL_BY_ID } from '../lib/catalog';
-import type { RoleId, ScheduledActivity, WorkspaceState } from '../lib/types';
+import type { CareerStage, RoleId, ScheduledActivity, WorkspaceState } from '../lib/types';
 import { EVIDENCE_LEVEL_META, SkillEvidenceDetail } from './SkillEvidenceDrawer';
 
 interface CareerMapViewProps {
@@ -24,6 +24,7 @@ interface CareerMapViewProps {
     targetRole?: RoleId;
     weeklyHours?: number;
     scopeMode?: 'full' | 'focused';
+    stage?: CareerStage;
   }) => Promise<void>;
   onToggleActivity: (activityId: string, selectedOptionIndex?: number) => Promise<void>;
   onSubmitShowcase: (params: {
@@ -88,6 +89,7 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
     targetRole?: RoleId;
     weeklyHours?: number;
     scopeMode?: 'full' | 'focused';
+    stage?: CareerStage;
   }) => {
     setConstraintError(null);
     setUpdating(true);
@@ -794,15 +796,45 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
                 Test a life or career pivot
               </h2>
               <p className="text-xs text-zinc-400">
-                Change weekly hours or switch across all 4 roles. Overlapping skills carry forward automatically.
+                Change your career stage, weekly hours, or target role. Your verified evidence stays with you.
               </p>
             </div>
 
-            {/* Control 1: Weekly Time Budget */}
+            <div className="space-y-2.5">
+              <label
+                htmlFor="whatif-stage"
+                className="block text-xs font-semibold text-zinc-200"
+              >
+                1. Career stage
+              </label>
+              <select
+                id="whatif-stage"
+                value={stage}
+                disabled={updating}
+                onChange={(event) => {
+                  const selectedStage = CAREER_STAGES.find(
+                    (item) => item.id === event.target.value
+                  );
+                  if (selectedStage) void handleConstraint({ stage: selectedStage.id });
+                }}
+                className="w-full rounded-xl border border-white/15 bg-[#1A1A1A] px-3 py-2.5 text-xs text-zinc-100 focus-visible:outline-2 focus-visible:outline-[#A0F532] disabled:opacity-50"
+              >
+                {CAREER_STAGES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-zinc-400">
+                Stage changes update your roadmap guidance without removing completed work.
+              </p>
+            </div>
+
+            {/* Control 2: Weekly Time Budget */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-zinc-200">
-                  1. Adjust weekly availability
+                  2. Adjust weekly availability
                 </span>
                 <span className="text-xs font-mono font-bold text-[#A0F532] tabular-nums">
                   {currentPlan.weeklyHours} hrs/wk
@@ -854,7 +886,7 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
 
               <div>
                 <label htmlFor="whatif-hours" className="sr-only">
-                  Custom weekly hours
+                  Custom weekly hours, 2 to 20
                 </label>
                 <input
                   id="whatif-hours"
@@ -866,12 +898,17 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
                   className="w-full accent-[#A0F532] cursor-pointer"
                 />
               </div>
+              <p className="text-[11px] text-zinc-400">
+                Estimated duration: {currentPlan.totalWeeks}{' '}
+                {currentPlan.totalWeeks === 1 ? 'week' : 'weeks'} at {currentPlan.weeklyHours}{' '}
+                hours per week ({currentPlan.totalHoursRemaining} work hours remaining).
+              </p>
             </div>
 
-            {/* Control 2: Career Direction Pivot across 4 roles */}
+            {/* Control 3: Career Direction Pivot across 4 roles */}
             <div className="space-y-2.5 pt-4 border-t border-white/10">
               <span className="block text-xs font-semibold text-zinc-200">
-                2. Pivot career direction
+                3. Pivot career direction
               </span>
               <div className="grid grid-cols-2 gap-2">
                 {ALL_ROLES.map((roleId) => {
@@ -895,10 +932,10 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
               </div>
             </div>
 
-            {/* Control 3: Explicit Scope Tradeoff */}
+            {/* Control 4: Explicit Scope Tradeoff */}
             <div className="space-y-2.5 pt-4 border-t border-white/10">
               <span className="block text-xs font-semibold text-zinc-200">
-                3. Schedule vs. scope tradeoff
+                4. Schedule vs. scope tradeoff
               </span>
               <div className="grid grid-cols-2 gap-1 p-1 bg-[#1A1A1A] rounded-xl border border-white/15">
                 <button
