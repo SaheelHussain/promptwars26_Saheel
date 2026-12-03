@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -9,6 +9,7 @@ import {
   Briefcase,
   AlertCircle,
   Bot,
+  Check,
 } from 'lucide-react';
 import { CAREER_STAGES, ROLES } from '../lib/catalog';
 import type { CareerStage, DiscoverProfile, RoleId } from '../lib/types';
@@ -24,8 +25,13 @@ const INTEREST_OPTIONS = [
 
 interface DiscoverViewProps {
   profile: DiscoverProfile;
-  onSaveDiscover: (nextProfile: Partial<DiscoverProfile>) => Promise<void>;
+  targetRole: RoleId;
+  onSaveDiscover: (
+    nextProfile: Partial<DiscoverProfile> & { targetRole?: RoleId | 'undecided' }
+  ) => Promise<void>;
+  onSelectPath: (roleId: RoleId | 'undecided') => Promise<void>;
   onStartExperiment: (roleId: RoleId) => void;
+  onExploreExperiments: () => void;
   onOpenAgent: () => void;
   hasCompletedAny: boolean;
 }
@@ -34,7 +40,6 @@ const ROLE_CARDS: {
   id: RoleId;
   playNumber: string;
   icon: React.ComponentType<{ className?: string }>;
-  featured: boolean;
   defaultReason: string;
   defaultSignal: string;
   testsLine: string;
@@ -43,7 +48,6 @@ const ROLE_CARDS: {
     id: 'data_analyst',
     playNumber: 'Play 01',
     icon: BarChart3,
-    featured: true,
     defaultReason:
       'Inspect 2,400 student registration visits, calculate where users drop off, and separate mobile friction from Instagram referral noise.',
     defaultSignal: 'Does spotting hidden cohort confounders feel clear and energizing?',
@@ -53,7 +57,6 @@ const ROLE_CARDS: {
     id: 'ux_designer',
     playNumber: 'Play 02',
     icon: Layout,
-    featured: false,
     defaultReason:
       'Audit the live broken CampusFest signup screen, pick the #1 fix to ship before Friday, and explain the organizer tradeoffs.',
     defaultSignal: 'Do you enjoy simplifying messy screens while balancing real team limits?',
@@ -63,7 +66,6 @@ const ROLE_CARDS: {
     id: 'software_engineer',
     playNumber: 'Play 03',
     icon: Code2,
-    featured: false,
     defaultReason:
       'Read the buggy RSVP endpoint and client submit handler, pinpoint why retries wipe user inputs, and propose an idempotent fix.',
     defaultSignal: 'Do you enjoy tracing HTTP failures and hardening edge-case state?',
@@ -73,7 +75,6 @@ const ROLE_CARDS: {
     id: 'product_manager',
     playNumber: 'Play 04',
     icon: Briefcase,
-    featured: false,
     defaultReason:
       'Synthesize the data, UX, and dev constraints to scope a 48-hour CampusFest turnaround with clear success and guardrail metrics.',
     defaultSignal: 'Does cutting scope and aligning metrics across teams feel natural?',
@@ -83,11 +84,18 @@ const ROLE_CARDS: {
 
 export const DiscoverView: React.FC<DiscoverViewProps> = ({
   profile,
+  targetRole,
   onSaveDiscover,
+  onSelectPath,
   onStartExperiment,
+  onExploreExperiments,
   onOpenAgent,
 }) => {
+  const pathChosen = Boolean(profile.pathChosen);
   const [stage, setStage] = useState<CareerStage>(profile.stage ?? 'college');
+  const [selectedRoleChoice, setSelectedRoleChoice] = useState<RoleId | 'undecided'>(
+    pathChosen ? targetRole : 'undecided'
+  );
   const [interests, setInterests] = useState<string[]>(profile.interests);
   const [experienceLevel, setExperienceLevel] = useState<DiscoverProfile['experienceLevel']>(
     profile.experienceLevel
@@ -98,7 +106,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   );
   const [goalStatement, setGoalStatement] = useState<string>(profile.goalStatement);
   const [submitting, setSubmitting] = useState(false);
+  const [selectingRoleId, setSelectingRoleId] = useState<RoleId | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedRoleChoice(profile.pathChosen ? targetRole : 'undecided');
+  }, [profile.pathChosen, targetRole]);
 
   const toggleInterest = (item: string) => {
     setInterests((prev) =>
@@ -117,6 +130,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     try {
       await onSaveDiscover({
         stage,
+        targetRole: selectedRoleChoice,
         interests,
         experienceLevel,
         weeklyHours,
@@ -127,6 +141,21 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       setError(err instanceof Error ? err.message : 'Unable to generate tailored reasons right now.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handlePickPath = async (roleId: RoleId | 'undecided') => {
+    setError(null);
+    if (roleId !== 'undecided') {
+      setSelectingRoleId(roleId);
+    }
+    try {
+      setSelectedRoleChoice(roleId);
+      await onSelectPath(roleId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update your active path right now.');
+    } finally {
+      setSelectingRoleId(null);
     }
   };
 
@@ -157,10 +186,14 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           <div className="pt-2 flex flex-wrap items-center gap-4">
             <button
               type="button"
-              onClick={() => onStartExperiment('data_analyst')}
+              onClick={() =>
+                pathChosen ? onStartExperiment(targetRole) : onExploreExperiments()
+              }
               className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-bold uppercase tracking-wide text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-full border-2 border-[#0B0B0B] shadow-[4px_4px_0px_0px_#5A9414] transition-transform active:translate-y-0.5 cursor-pointer whitespace-nowrap"
             >
-              Try your first career experiment
+              {pathChosen
+                ? `Try ${ROLES[targetRole].shortTitle} experiment`
+                : 'Explore 4 career experiments'}
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
             </button>
 
@@ -313,6 +346,27 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               </div>
             </fieldset>
 
+            <div>
+              <label htmlFor="discover-role" className="block text-xs font-semibold text-[#0B0B0B] mb-1">
+                Active career path
+              </label>
+              <select
+                id="discover-role"
+                value={selectedRoleChoice}
+                onChange={(e) =>
+                  setSelectedRoleChoice(e.target.value as RoleId | 'undecided')
+                }
+                className="w-full px-3 py-2 text-xs font-medium bg-white border-2 border-zinc-300 rounded-xl text-[#0B0B0B] focus:outline-none focus:border-[#0B0B0B]"
+              >
+                <option value="undecided">Still exploring all 4 roles (not locked)</option>
+                {(Object.keys(ROLES) as RoleId[]).map((roleId) => (
+                  <option key={roleId} value={roleId}>
+                    {ROLES[roleId].title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="discover-exp" className="block text-xs font-semibold text-[#0B0B0B] mb-1">
@@ -411,11 +465,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               const role = ROLES[card.id];
               const rec = profile.recommendations?.find((r) => r.roleId === card.id);
               const Icon = card.icon;
+              const isSelectedPath = pathChosen && targetRole === card.id;
               return (
                 <article
                   key={card.id}
                   className={`${
-                    card.featured ? 'bg-[#A0F532]' : 'bg-white'
+                    isSelectedPath ? 'bg-[#A0F532]' : 'bg-white'
                   } text-[#0B0B0B] border-2 border-[#0B0B0B] rounded-2xl shadow-[4px_4px_0px_0px_#0B0B0B] p-5 space-y-3`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -448,18 +503,40 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
                   <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs font-medium text-[#0B0B0B]/75">{card.testsLine}</span>
-                    <button
-                      type="button"
-                      onClick={() => onStartExperiment(card.id)}
-                      className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-full transition-colors whitespace-nowrap cursor-pointer ${
-                        card.featured
-                          ? 'text-white bg-[#0B0B0B] hover:bg-zinc-800'
-                          : 'text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] border-2 border-[#0B0B0B]'
-                      }`}
-                    >
-                      Try {role.shortTitle} task
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={selectingRoleId !== null || isSelectedPath}
+                        onClick={() => void handlePickPath(card.id)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-full border-2 border-[#0B0B0B] transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default ${
+                          isSelectedPath
+                            ? 'bg-[#0B0B0B] text-[#A0F532]'
+                            : 'bg-zinc-100 hover:bg-zinc-200 text-[#0B0B0B]'
+                        }`}
+                      >
+                        {isSelectedPath && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                        <span>
+                          {isSelectedPath
+                            ? 'Active path'
+                            : selectingRoleId === card.id
+                              ? 'Selecting...'
+                              : 'Choose this path'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onStartExperiment(card.id)}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-full transition-colors whitespace-nowrap cursor-pointer ${
+                          isSelectedPath
+                            ? 'text-[#0B0B0B] bg-white hover:bg-zinc-100 border-2 border-[#0B0B0B]'
+                            : 'text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] border-2 border-[#0B0B0B]'
+                        }`}
+                      >
+                        Try {role.shortTitle} task
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </article>
               );

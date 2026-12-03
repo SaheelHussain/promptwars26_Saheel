@@ -54,6 +54,13 @@ const VALID_STAGES: CareerStage[] = [
   'dream_job',
 ];
 
+const VALID_ROLES: RoleId[] = [
+  'data_analyst',
+  'ux_designer',
+  'software_engineer',
+  'product_manager',
+];
+
 const DATA_DIR = process.env.VERCEL
   ? path.join('/tmp', 'fork-data')
   : path.resolve(process.cwd(), '.data');
@@ -248,9 +255,17 @@ function normalizeStage(stage: unknown, fallback: CareerStage = 'college'): Care
   return fallback;
 }
 
+function normalizeOptionalRole(role: unknown): RoleId | undefined {
+  if (typeof role === 'string' && VALID_ROLES.includes(role as RoleId)) {
+    return role as RoleId;
+  }
+  return undefined;
+}
+
 function buildSeededWorkspace(params: {
   stage: CareerStage;
   targetRole?: RoleId;
+  pathChosen?: boolean;
   weeklyHours?: number;
   goalStatement?: string;
 }): WorkspaceState {
@@ -258,6 +273,8 @@ function buildSeededWorkspace(params: {
   const targetRole = params.targetRole ?? base.targetRole;
   const weeklyHours = params.weeklyHours ?? base.weeklyHours;
   const stage = params.stage;
+  const pathChosen =
+    typeof params.pathChosen === 'boolean' ? params.pathChosen : Boolean(params.targetRole);
 
   return {
     ...base,
@@ -268,6 +285,7 @@ function buildSeededWorkspace(params: {
       ...base.profile,
       stage,
       weeklyHours,
+      pathChosen,
       goalStatement: params.goalStatement ?? base.profile.goalStatement,
     },
     currentPlan: buildCareerPlan({
@@ -285,6 +303,7 @@ export function registerEmailAccount(input: {
   password: unknown;
   displayName: unknown;
   stage?: unknown;
+  targetRole?: unknown;
 }): AuthSessionResponse {
   const email = normalizeEmail(input.email);
   const password = normalizePassword(input.password, true);
@@ -293,6 +312,7 @@ export function registerEmailAccount(input: {
     throw new AuthError('Please enter your name to create an account.', 400);
   }
   const stage = normalizeStage(input.stage, 'college');
+  const chosenRole = normalizeOptionalRole(input.targetRole);
 
   const accounts = loadAccountsMap();
   if (accounts.has(email)) {
@@ -323,7 +343,11 @@ export function registerEmailAccount(input: {
 
   const workspace = hasWorkspaceState(workspaceId)
     ? loadWorkspaceState(workspaceId)
-    : buildSeededWorkspace({ stage });
+    : buildSeededWorkspace({
+        stage,
+        targetRole: chosenRole,
+        pathChosen: Boolean(chosenRole),
+      });
   saveWorkspaceState(workspaceId, workspace);
 
   const payload: SessionTokenPayload = {
@@ -396,6 +420,7 @@ export function loginPersonaAccount(input: {
   presetId?: unknown;
   displayName?: unknown;
   stage?: unknown;
+  targetRole?: unknown;
 }): AuthSessionResponse {
   if (typeof input.presetId === 'string' && input.presetId.trim().length > 0) {
     const preset = PERSONA_PRESETS.find((p) => p.id === input.presetId);
@@ -420,6 +445,7 @@ export function loginPersonaAccount(input: {
       workspace = buildSeededWorkspace({
         stage: preset.stage,
         targetRole: preset.targetRole,
+        pathChosen: true,
         weeklyHours,
         goalStatement: preset.tagline,
       });
@@ -441,6 +467,7 @@ export function loginPersonaAccount(input: {
       uid,
       displayName: preset.displayName,
       stage: preset.stage,
+      targetRole: preset.targetRole,
       provider: 'persona',
       subtitle: preset.tagline,
     };
@@ -457,8 +484,9 @@ export function loginPersonaAccount(input: {
     throw new AuthError('Enter a profile name to create a quick workspace.', 400);
   }
   const stage = normalizeStage(input.stage, 'college');
+  const chosenRole = normalizeOptionalRole(input.targetRole);
   const slugHash = createHash('sha256')
-    .update(`${displayName.toLowerCase()}::${stage}`)
+    .update(`${displayName.toLowerCase()}::${stage}::${chosenRole ?? 'undecided'}`)
     .digest('hex')
     .slice(0, 26);
   const workspaceId = `custom_${slugHash}`;
@@ -468,7 +496,11 @@ export function loginPersonaAccount(input: {
   if (hasWorkspaceState(workspaceId)) {
     workspace = loadWorkspaceState(workspaceId);
   } else {
-    workspace = buildSeededWorkspace({ stage });
+    workspace = buildSeededWorkspace({
+      stage,
+      targetRole: chosenRole,
+      pathChosen: Boolean(chosenRole),
+    });
     saveWorkspaceState(workspaceId, workspace);
   }
 
@@ -486,6 +518,7 @@ export function loginPersonaAccount(input: {
     uid,
     displayName,
     stage,
+    targetRole: chosenRole,
     provider: 'persona',
     subtitle: 'Quick Learner Profile',
   };

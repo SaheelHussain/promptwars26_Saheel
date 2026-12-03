@@ -157,6 +157,7 @@ export interface DiscoverProfile {
   weeklyHours: number;
   monthlyBudget: 'free_only' | 'under_30' | 'flexible';
   goalStatement: string;
+  pathChosen?: boolean;
   recommendations?: {
     roleId: RoleId;
     reason: string;
@@ -287,6 +288,7 @@ export interface AuthAccount {
   displayName: string;
   email?: string;
   stage: CareerStage;
+  targetRole?: RoleId;
   provider: AuthProviderType;
   subtitle?: string;
 }

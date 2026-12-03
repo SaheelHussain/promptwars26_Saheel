@@ -203,6 +203,7 @@ app.post('/api/auth/register', (req, res) => {
       password: body.password,
       displayName: body.displayName,
       stage: body.stage,
+      targetRole: body.targetRole,
     });
     res.status(201).json(result);
   } catch (err) {
@@ -238,6 +239,7 @@ app.post('/api/auth/persona', (req, res) => {
       presetId: body.presetId,
       displayName: body.displayName,
       stage: body.stage,
+      targetRole: body.targetRole,
     });
     res.json(result);
   } catch (err) {
@@ -280,7 +282,9 @@ app.post('/api/reset', (req, res) => {
 // Discover: save stage & constraints & generate recommendations across all 4 roles
 app.post('/api/discover', async (req, res) => {
   try {
-    const body = req.body as Partial<DiscoverProfile>;
+    const body = req.body as Partial<DiscoverProfile> & {
+      targetRole?: RoleId | 'undecided';
+    };
     const weeklyHours = Number(body.weeklyHours);
     if (!Number.isFinite(weeklyHours) || weeklyHours < 1 || weeklyHours > 40) {
       res.status(400).json({ error: 'Weekly hours must be between 1 and 40.' });
@@ -289,6 +293,15 @@ app.post('/api/discover', async (req, res) => {
 
     const state = loadWorkspaceState(getWorkspaceId(req, res));
     const nextStage = isValidStage(body.stage) ? body.stage : state.stage;
+    const hasExplicitRole = isValidRole(body.targetRole);
+    const nextRole = hasExplicitRole ? (body.targetRole as RoleId) : state.targetRole;
+    const nextPathChosen =
+      body.targetRole === 'undecided' || body.pathChosen === false
+        ? false
+        : hasExplicitRole
+          ? true
+          : Boolean(state.profile.pathChosen);
+
     const updatedProfile: DiscoverProfile = {
       stage: nextStage,
       interests: Array.isArray(body.interests)
@@ -298,6 +311,7 @@ app.post('/api/discover', async (req, res) => {
       weeklyHours,
       monthlyBudget: body.monthlyBudget ?? state.profile.monthlyBudget,
       goalStatement: String(body.goalStatement ?? '').trim(),
+      pathChosen: nextPathChosen,
       updatedAt: new Date().toISOString(),
     };
 
@@ -306,7 +320,7 @@ app.post('/api/discover', async (req, res) => {
 
     const originalPlan = state.currentPlan;
     const revisedPlan = buildCareerPlan({
-      targetRole: state.targetRole,
+      targetRole: nextRole,
       weeklyHours,
       scopeMode: state.scopeMode,
       completedActivityIds: state.completedActivityIds,
@@ -316,12 +330,14 @@ app.post('/api/discover', async (req, res) => {
     const nextState: WorkspaceState = {
       ...state,
       stage: nextStage,
+      targetRole: nextRole,
       profile: updatedProfile,
       weeklyHours,
       previousPlan: originalPlan,
       currentPlan: revisedPlan,
       lastPlanDiff:
-        originalPlan.weeklyHours !== revisedPlan.weeklyHours
+        originalPlan.weeklyHours !== revisedPlan.weeklyHours ||
+        originalPlan.targetRole !== revisedPlan.targetRole
           ? diffPlans(originalPlan, revisedPlan, state.skillEvidence)
           : state.lastPlanDiff,
     };
@@ -904,14 +920,22 @@ app.post('/api/experiments/:roleId/reflect', (req, res) => {
 // Career Map "What if?" Planner: change destination, weekly hours, scope mode, or stage
 app.post('/api/plan/constraints', (req, res) => {
   const body = req.body as {
-    targetRole?: RoleId;
+    targetRole?: RoleId | 'undecided';
+    pathChosen?: boolean;
     weeklyHours?: number;
     scopeMode?: 'full' | 'focused';
     stage?: CareerStage;
   };
 
   const state = loadWorkspaceState(getWorkspaceId(req, res));
-  const nextRole = isValidRole(body.targetRole) ? body.targetRole : state.targetRole;
+  const hasNewRole = isValidRole(body.targetRole);
+  const nextRole = hasNewRole ? (body.targetRole as RoleId) : state.targetRole;
+  const nextPathChosen =
+    body.targetRole === 'undecided' || body.pathChosen === false
+      ? false
+      : hasNewRole
+        ? true
+        : Boolean(state.profile.pathChosen);
   const nextStage = isValidStage(body.stage) ? body.stage : state.stage;
   const nextHours =
     typeof body.weeklyHours === 'number' && Number.isFinite(body.weeklyHours)
@@ -940,7 +964,7 @@ app.post('/api/plan/constraints', (req, res) => {
   const nextState: WorkspaceState = {
     ...state,
     stage: nextStage,
-    profile: { ...state.profile, stage: nextStage },
+    profile: { ...state.profile, stage: nextStage, pathChosen: nextPathChosen },
     targetRole: nextRole,
     weeklyHours: nextHours,
     scopeMode: nextScope,

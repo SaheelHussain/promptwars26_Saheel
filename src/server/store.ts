@@ -44,6 +44,10 @@ export function normalizeWorkspaceState(raw: Partial<WorkspaceState>): Workspace
   const completedActivityIds = Array.isArray(raw.completedActivityIds)
     ? raw.completedActivityIds
     : [];
+  const inferredPathChosen =
+    typeof raw.profile?.pathChosen === 'boolean'
+      ? raw.profile.pathChosen
+      : Boolean(raw.targetRole && raw.targetRole !== 'data_analyst');
 
   return {
     ...base,
@@ -53,6 +57,7 @@ export function normalizeWorkspaceState(raw: Partial<WorkspaceState>): Workspace
       ...base.profile,
       ...(raw.profile ?? {}),
       stage,
+      pathChosen: inferredPathChosen,
     },
     targetRole,
     weeklyHours,
@@ -88,6 +93,7 @@ export function createInitialWorkspaceState(): WorkspaceState {
     monthlyBudget: 'free_only',
     goalStatement:
       'Want to see whether I prefer digging into numbers, fixing broken screens, debugging APIs, or scoping the turnaround.',
+    pathChosen: false,
   };
 
   const skillEvidence = createInitialSkillEvidence();

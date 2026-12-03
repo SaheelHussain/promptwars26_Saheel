@@ -22,6 +22,7 @@ test('registers two distinct email users with isolated workspaces and verifies s
   assert.ok(regA.token.includes('.'));
   assert.equal(regA.account.email, emailA);
   assert.equal(regA.account.stage, 'college');
+  assert.equal(regA.workspace.profile.pathChosen, false);
   assert.equal(verifySessionToken(regA.token)?.uid, regA.account.uid);
 
   const regB = registerEmailAccount({
@@ -29,9 +30,12 @@ test('registers two distinct email users with isolated workspaces and verifies s
     password: 'secret456',
     displayName: 'Bob Test',
     stage: 'internship',
+    targetRole: 'ux_designer',
   });
   assert.notEqual(regA.account.uid, regB.account.uid);
   assert.equal(regB.workspace.stage, 'internship');
+  assert.equal(regB.workspace.targetRole, 'ux_designer');
+  assert.equal(regB.workspace.profile.pathChosen, true);
   assert.notEqual(
     verifySessionToken(regA.token)?.workspaceId,
     verifySessionToken(regB.token)?.workspaceId
@@ -70,11 +74,18 @@ test('supports preset and custom quick learner personas with verified tokens', (
   assert.equal(preset.account.stage, 'class_10');
   assert.equal(preset.account.provider, 'persona');
   assert.equal(preset.workspace.stage, 'class_10');
+  assert.equal(preset.workspace.profile.pathChosen, true);
   assert.ok(verifySessionToken(preset.token));
 
-  const custom = loginPersonaAccount({ displayName: 'Zara Khan', stage: 'dream_job' });
+  const custom = loginPersonaAccount({
+    displayName: 'Zara Khan',
+    stage: 'dream_job',
+    targetRole: 'product_manager',
+  });
   assert.equal(custom.account.displayName, 'Zara Khan');
   assert.equal(custom.account.stage, 'dream_job');
+  assert.equal(custom.workspace.targetRole, 'product_manager');
+  assert.equal(custom.workspace.profile.pathChosen, true);
   assert.notEqual(
     verifySessionToken(preset.token)?.workspaceId,
     verifySessionToken(custom.token)?.workspaceId

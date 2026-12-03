@@ -174,7 +174,10 @@ export const EvidenceProfileView: React.FC<EvidenceProfileViewProps> = ({
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#0B0B0B]/15 pb-4">
               <div className="space-y-1 max-w-2xl">
                 <p className="text-xs font-bold uppercase tracking-wider text-zinc-700">
-                  {stageLabel} · Target: {ROLES[state.targetRole].title}
+                  {stageLabel} ·{' '}
+                  {state.profile.pathChosen
+                    ? `Target: ${ROLES[state.targetRole].title}`
+                    : 'Exploring all 4 paths'}
                 </p>
                 <h2 className="font-display text-2xl uppercase tracking-tight text-[#0B0B0B]">
                   {state.identityNarrative?.headline ||

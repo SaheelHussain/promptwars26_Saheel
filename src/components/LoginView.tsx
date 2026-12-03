@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../lib/apiRequest';
 import { CAREER_STAGES, ROLES } from '../lib/catalog';
-import type { AuthAccount, CareerStage, PersonaPreset } from '../lib/types';
+import type { AuthAccount, CareerStage, PersonaPreset, RoleId } from '../lib/types';
 
 interface LoginViewProps {
   currentAccount: AuthAccount | null;
@@ -29,11 +29,13 @@ interface LoginViewProps {
     email: string;
     password: string;
     stage: CareerStage;
+    targetRole?: RoleId;
   }) => Promise<void>;
   onPersonaLogin: (params: {
     presetId?: string;
     displayName?: string;
     stage?: CareerStage;
+    targetRole?: RoleId;
   }) => Promise<void>;
   onContinueAsGuest: () => Promise<void>;
   onReturnToWorkspace: () => void;
@@ -90,9 +92,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [stage, setStage] = useState<CareerStage>('college');
+  const [registerRole, setRegisterRole] = useState<RoleId | 'undecided'>('undecided');
 
   const [quickName, setQuickName] = useState('');
   const [quickStage, setQuickStage] = useState<CareerStage>('college');
+  const [quickRole, setQuickRole] = useState<RoleId | 'undecided'>('undecided');
 
   const [personas, setPersonas] = useState<PersonaPreset[]>(DEFAULT_PERSONAS);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -152,6 +156,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           email: trimmedEmail,
           password,
           stage,
+          targetRole: registerRole === 'undecided' ? undefined : registerRole,
         });
       } else {
         await onEmailLogin({
@@ -178,7 +183,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
     setActiveAction('quick_custom');
     try {
-      await onPersonaLogin({ displayName: trimmed, stage: quickStage });
+      await onPersonaLogin({
+        displayName: trimmed,
+        stage: quickStage,
+        targetRole: quickRole === 'undecided' ? undefined : quickRole,
+      });
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Unable to open quick profile.');
     } finally {
@@ -401,6 +410,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       ))}
                     </select>
                   </div>
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="login-role"
+                      className="block text-xs font-semibold text-[#0B0B0B] mb-1"
+                    >
+                      Starting career path
+                    </label>
+                    <select
+                      id="login-role"
+                      value={registerRole}
+                      onChange={(e) => setRegisterRole(e.target.value as RoleId | 'undecided')}
+                      className="w-full px-3 py-2.5 text-xs font-medium bg-white border-2 border-zinc-300 rounded-xl text-[#0B0B0B] focus:outline-none focus:border-[#0B0B0B]"
+                    >
+                      <option value="undecided">Explore all 4 roles first (Choose later)</option>
+                      {(Object.keys(ROLES) as RoleId[]).map((roleId) => (
+                        <option key={roleId} value={roleId}>
+                          {ROLES[roleId].title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               )}
 
@@ -594,7 +625,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                <div className="sm:col-span-5">
+                <div className="sm:col-span-4">
                   <label htmlFor="quick-name" className="sr-only">
                     Person name
                   </label>
@@ -609,7 +640,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   />
                 </div>
 
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-3">
                   <label htmlFor="quick-stage" className="sr-only">
                     Career stage
                   </label>
@@ -628,12 +659,31 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </div>
 
                 <div className="sm:col-span-3">
+                  <label htmlFor="quick-role" className="sr-only">
+                    Preferred path
+                  </label>
+                  <select
+                    id="quick-role"
+                    value={quickRole}
+                    onChange={(e) => setQuickRole(e.target.value as RoleId | 'undecided')}
+                    className="w-full px-3 py-2.5 text-xs bg-[#1F1F1F] border border-white/20 rounded-xl text-white focus:outline-none focus:border-[#A0F532]"
+                  >
+                    <option value="undecided">Explore all 4</option>
+                    {(Object.keys(ROLES) as RoleId[]).map((roleId) => (
+                      <option key={roleId} value={roleId}>
+                        {ROLES[roleId].shortTitle}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
                   <button
                     type="submit"
                     disabled={isSubmitting}
                     className="w-full h-full inline-flex items-center justify-center gap-1 px-3 py-2.5 text-xs font-bold text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-xl whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
-                    <span>{activeAction === 'quick_custom' ? 'Opening...' : 'Enter'}</span>
+                    <span>{activeAction === 'quick_custom' ? '...' : 'Enter'}</span>
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>

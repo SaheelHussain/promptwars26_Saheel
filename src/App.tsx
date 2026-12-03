@@ -272,13 +272,25 @@ export default function App() {
     }
   };
 
-  const handleSaveDiscover = async (nextProfile: Partial<DiscoverProfile>) => {
-    const updated = await postWithState<WorkspaceState>('/api/discover', nextProfile as Record<string, unknown>);
+  const handleSaveDiscover = async (
+    nextProfile: Partial<DiscoverProfile> & { targetRole?: RoleId | 'undecided' }
+  ) => {
+    const updated = await postWithState<WorkspaceState>(
+      '/api/discover',
+      nextProfile as Record<string, unknown>
+    );
     await commitState(updated);
   };
 
   const handleStartExperiment = (roleId: RoleId) => {
     setActiveExperimentRole(roleId);
+    navigateTo('experiments');
+  };
+
+  const handleExploreExperiments = () => {
+    if (state?.profile.pathChosen) {
+      setActiveExperimentRole(state.targetRole);
+    }
     navigateTo('experiments');
   };
 
@@ -323,7 +335,8 @@ export default function App() {
   };
 
   const handleChangeConstraints = async (params: {
-    targetRole?: RoleId;
+    targetRole?: RoleId | 'undecided';
+    pathChosen?: boolean;
     weeklyHours?: number;
     scopeMode?: 'full' | 'focused';
     stage?: CareerStage;
@@ -335,9 +348,18 @@ export default function App() {
     await commitState(updated);
   };
 
+  const handleSelectPath = async (roleId: RoleId | 'undecided') => {
+    if (roleId === 'undecided') {
+      await handleChangeConstraints({ pathChosen: false });
+      return;
+    }
+    await handleChangeConstraints({ targetRole: roleId, pathChosen: true });
+    setActiveExperimentRole(roleId);
+  };
+
   const handleChooseDirectionAndViewMap = async (roleId: RoleId) => {
-    if (state && state.targetRole !== roleId) {
-      await handleChangeConstraints({ targetRole: roleId });
+    if (state && (!state.profile.pathChosen || state.targetRole !== roleId)) {
+      await handleChangeConstraints({ targetRole: roleId, pathChosen: true });
     }
     navigateTo('career_map');
   };
@@ -475,6 +497,7 @@ export default function App() {
     email: string;
     password: string;
     stage: CareerStage;
+    targetRole?: RoleId;
   }) => {
     setAuthBusy(true);
     setSyncError(null);
@@ -496,6 +519,7 @@ export default function App() {
     presetId?: string;
     displayName?: string;
     stage?: CareerStage;
+    targetRole?: RoleId;
   }) => {
     setAuthBusy(true);
     setSyncError(null);
@@ -588,7 +612,7 @@ export default function App() {
           onPrimaryAction={() =>
             hasAnyExperiment
               ? navigateTo('career_map')
-              : handleStartExperiment(state?.targetRole ?? 'data_analyst')
+              : handleExploreExperiments()
           }
         />
 
@@ -599,19 +623,39 @@ export default function App() {
         >
           {!loading && state && activeView !== 'login' && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-[#141414] border border-white/15 rounded-2xl">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-300">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-300">
                 <span>
                   Stage: <strong className="text-white font-semibold">{stageLabel}</strong>
                 </span>
                 <span aria-hidden="true" className="text-zinc-600">
                   ·
                 </span>
-                <span>
-                  Active path:{' '}
-                  <strong className="text-[#A0F532] font-semibold">
-                    {ROLES[state.targetRole].title}
-                  </strong>
-                </span>
+                <label className="inline-flex items-center gap-2">
+                  <span>Active path:</span>
+                  <select
+                    aria-label="Select your active career path"
+                    value={state.profile.pathChosen ? state.targetRole : 'undecided'}
+                    onChange={(e) =>
+                      void handleSelectPath(e.target.value as RoleId | 'undecided').catch((err) =>
+                        setSyncError(
+                          err instanceof Error ? err.message : 'Unable to switch active path.'
+                        )
+                      )
+                    }
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg border bg-[#1F1F1F] focus:outline-none focus:border-[#A0F532] cursor-pointer ${
+                      state.profile.pathChosen
+                        ? 'text-[#A0F532] border-[#A0F532]/50'
+                        : 'text-white border-white/25'
+                    }`}
+                  >
+                    <option value="undecided">Choose your path...</option>
+                    {(Object.keys(ROLES) as RoleId[]).map((roleId) => (
+                      <option key={roleId} value={roleId}>
+                        {ROLES[roleId].title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <span aria-hidden="true" className="text-zinc-600">
                   ·
                 </span>
@@ -749,8 +793,11 @@ export default function App() {
               {activeView === 'discover' && (
                 <DiscoverView
                   profile={state.profile}
+                  targetRole={state.targetRole}
                   onSaveDiscover={handleSaveDiscover}
+                  onSelectPath={handleSelectPath}
                   onStartExperiment={handleStartExperiment}
+                  onExploreExperiments={handleExploreExperiments}
                   onOpenAgent={() => setAgentOpen(true)}
                   hasCompletedAny={hasAnyExperiment}
                 />

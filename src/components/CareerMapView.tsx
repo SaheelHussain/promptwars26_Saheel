@@ -162,6 +162,8 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
     }
   };
 
+  const pathChosen = Boolean(state.profile.pathChosen);
+
   return (
     <div className="space-y-8">
       {/* Top Destination Header */}
@@ -169,12 +171,23 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-1">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#A0F532]">
-              {stageLabel} · {currentPlan.scopeMode === 'full' ? 'Full Path' : 'Core Focus'}
+              {stageLabel} ·{' '}
+              {pathChosen
+                ? currentPlan.scopeMode === 'full'
+                  ? 'Full Path'
+                  : 'Core Focus'
+                : 'Select your target role'}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl uppercase tracking-tight text-white">
-              {ROLES[currentPlan.targetRole].title} Career Map
+              {pathChosen
+                ? `${ROLES[currentPlan.targetRole].title} Career Map`
+                : 'Choose Your Career Path'}
             </h1>
-            <p className="text-sm text-zinc-300">{ROLES[currentPlan.targetRole].tagline}</p>
+            <p className="text-sm text-zinc-300">
+              {pathChosen
+                ? ROLES[currentPlan.targetRole].tagline
+                : 'Pick any role below to build your personalized roadmap. You can switch paths anytime without losing verified evidence.'}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
@@ -188,13 +201,15 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
               <div>
                 <p className="text-[11px] text-zinc-400">Work left</p>
                 <p className="text-base font-mono font-bold text-white tabular-nums">
-                  {currentPlan.totalHoursRemaining} hrs
+                  {pathChosen ? `${currentPlan.totalHoursRemaining} hrs` : '—'}
                 </p>
               </div>
               <div>
                 <p className="text-[11px] text-zinc-400">Schedule</p>
                 <p className="text-base font-mono font-bold text-[#A0F532] tabular-nums">
-                  {currentPlan.totalWeeks} {currentPlan.totalWeeks === 1 ? 'week' : 'weeks'}
+                  {pathChosen
+                    ? `${currentPlan.totalWeeks} ${currentPlan.totalWeeks === 1 ? 'week' : 'weeks'}`
+                    : 'Pick path'}
                 </p>
               </div>
             </div>
@@ -210,6 +225,43 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
           </div>
         </div>
       </section>
+
+      {!pathChosen && (
+        <section className="bg-[#E9FFCF] text-[#0B0B0B] border-2 border-[#A0F532] rounded-3xl p-6 space-y-5">
+          <div className="space-y-1">
+            <p className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-700">
+              Select your path based on role
+            </p>
+            <h2 className="font-display text-2xl uppercase tracking-tight text-[#0B0B0B]">
+              Which role do you want to build toward?
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {ALL_ROLES.map((roleId) => {
+              const role = ROLES[roleId];
+              return (
+                <button
+                  key={roleId}
+                  type="button"
+                  disabled={updating}
+                  onClick={() => void handleConstraint({ targetRole: roleId })}
+                  className="text-left bg-white hover:bg-[#F7FFE9] border-2 border-[#0B0B0B] rounded-2xl shadow-[3px_3px_0px_0px_#0B0B0B] p-4 flex flex-col justify-between gap-3 transition-transform active:translate-y-0.5 cursor-pointer disabled:opacity-50"
+                >
+                  <div className="space-y-1.5">
+                    <h3 className="text-base font-bold text-[#0B0B0B]">{role.title}</h3>
+                    <p className="text-xs text-zinc-700 leading-relaxed">{role.tagline}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0B0B0B]">
+                    <span>{updating ? 'Selecting...' : 'Build this path'}</span>
+                    <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {constraintError && (
         <div
@@ -823,7 +875,7 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
               </span>
               <div className="grid grid-cols-2 gap-2">
                 {ALL_ROLES.map((roleId) => {
-                  const isCurrent = currentPlan.targetRole === roleId;
+                  const isCurrent = pathChosen && currentPlan.targetRole === roleId;
                   return (
                     <button
                       key={roleId}
