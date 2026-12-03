@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowRight,
   ArrowUpRight,
-  Cloud,
   Eye,
   EyeOff,
   Lock,
@@ -22,7 +21,6 @@ interface LoginViewProps {
   authBusy: boolean;
   externalError: string | null;
   onClearExternalError: () => void;
-  onGoogleSignIn: () => Promise<void>;
   onEmailLogin: (params: { email: string; password: string }) => Promise<void>;
   onEmailRegister: (params: {
     displayName: string;
@@ -78,7 +76,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
   authBusy,
   externalError,
   onClearExternalError,
-  onGoogleSignIn,
   onEmailLogin,
   onEmailRegister,
   onPersonaLogin,
@@ -207,18 +204,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
   };
 
-  const handleGoogleClick = async () => {
-    clearErrors();
-    setActiveAction('google');
-    try {
-      await onGoogleSignIn();
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Google Sign-In did not complete.');
-    } finally {
-      setActiveAction(null);
-    }
-  };
-
   const handleGuestClick = async () => {
     clearErrors();
     setActiveAction('guest');
@@ -247,8 +232,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
             .
           </h1>
           <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl">
-            Log in with Google, create or sign into an email account, or jump into a learner
-            profile in one click. Every person keeps their own experiments, evidence, and career map.
+            Create or sign into an email account, or jump into a learner profile in one click.
+            Every person keeps their own experiments, evidence, and career map.
           </p>
         </div>
 
@@ -527,26 +512,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <div className="relative flex items-center py-1">
               <div className="flex-grow border-t border-zinc-200" />
               <span className="shrink-0 px-3 text-[11px] font-medium text-zinc-500">
-                or sign in another way
+                or continue without an account
               </span>
               <div className="flex-grow border-t border-zinc-200" />
             </div>
 
             <div className="space-y-2.5">
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => void handleGoogleClick()}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#0B0B0B] hover:bg-zinc-800 rounded-full transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
-              >
-                <Cloud className="w-4 h-4 text-[#A0F532]" aria-hidden="true" />
-                <span>
-                  {activeAction === 'google'
-                    ? 'Opening Google account chooser...'
-                    : 'Continue with Google · Pick any account'}
-                </span>
-              </button>
-
               <button
                 type="button"
                 disabled={isSubmitting}

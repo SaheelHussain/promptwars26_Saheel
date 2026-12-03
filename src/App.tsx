@@ -20,7 +20,6 @@ import {
   auth,
   loadOrCreateUserWorkspace,
   saveWorkspaceToFirestore,
-  signInWithGoogle,
   signOutGoogle,
 } from './lib/firebase';
 import type {
@@ -497,23 +496,6 @@ export default function App() {
     navigateTo('discover');
   };
 
-  const handleGoogleSignIn = async () => {
-    setAuthBusy(true);
-    setSyncError(null);
-    try {
-      setLocalAccount(null);
-      setApiAuthToken(null);
-      await signInWithGoogle();
-      navigateTo('discover');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In did not complete.';
-      setSyncError(msg);
-      throw err;
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
   const handleEmailLogin = async (params: { email: string; password: string }) => {
     setAuthBusy(true);
     setSyncError(null);
@@ -831,7 +813,6 @@ export default function App() {
                   authBusy={authBusy}
                   externalError={syncError}
                   onClearExternalError={() => setSyncError(null)}
-                  onGoogleSignIn={handleGoogleSignIn}
                   onEmailLogin={handleEmailLogin}
                   onEmailRegister={handleEmailRegister}
                   onPersonaLogin={handlePersonaLogin}
