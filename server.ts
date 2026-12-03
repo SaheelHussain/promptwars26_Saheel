@@ -38,6 +38,15 @@ import {
   resetWorkspaceState,
   saveWorkspaceState,
 } from './src/server/store.ts';
+import {
+  AuthError,
+  PERSONA_PRESETS,
+  extractBearerToken,
+  loginEmailAccount,
+  loginPersonaAccount,
+  registerEmailAccount,
+  verifySessionToken,
+} from './src/server/auth.ts';
 
 dotenv.config({ quiet: true });
 
@@ -112,6 +121,17 @@ app.use('/api', (req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cache-Control', 'no-store');
 
+  if (req.headers.authorization) {
+    const token = extractBearerToken(req.headers.authorization);
+    const session = token ? verifySessionToken(token) : null;
+    if (!session) {
+      res.status(401).json({ error: 'Your session expired. Please sign in again.' });
+      return;
+    }
+    res.locals.workspaceId = session.workspaceId;
+    res.locals.authSession = session;
+  }
+
   if (
     req.method === 'POST' &&
     req.body &&
@@ -128,7 +148,8 @@ app.use('/api', (req, res, next) => {
       incomingWs &&
       typeof incomingWs === 'object' &&
       req.path !== '/reset' &&
-      req.path !== '/workspace/hydrate'
+      req.path !== '/workspace/hydrate' &&
+      !req.path.startsWith('/auth/')
     ) {
       const wsId = getWorkspaceId(req, res);
       if (!hasWorkspaceState(wsId)) {
@@ -138,6 +159,102 @@ app.use('/api', (req, res, next) => {
   }
 
   next();
+});
+
+// Multi-option account & learner profile auth routes
+app.get('/api/auth/personas', (_req, res) => {
+  res.json({ personas: PERSONA_PRESETS });
+});
+
+app.get('/api/auth/session', (_req, res) => {
+  const session = res.locals.authSession as
+    | {
+        uid: string;
+        displayName: string;
+        email?: string;
+        stage: CareerStage;
+        provider: 'email' | 'persona';
+        subtitle?: string;
+      }
+    | undefined;
+
+  if (!session) {
+    res.status(401).json({ error: 'Not signed in.' });
+    return;
+  }
+
+  res.json({
+    account: {
+      uid: session.uid,
+      displayName: session.displayName,
+      email: session.email,
+      stage: session.stage,
+      provider: session.provider,
+      subtitle: session.subtitle,
+    },
+  });
+});
+
+app.post('/api/auth/register', (req, res) => {
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = registerEmailAccount({
+      email: body.email,
+      password: body.password,
+      displayName: body.displayName,
+      stage: body.stage,
+    });
+    res.status(201).json(result);
+  } catch (err) {
+    if (err instanceof AuthError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: 'Unable to create account right now.' });
+  }
+});
+
+app.post('/api/auth/login', (req, res) => {
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = loginEmailAccount({
+      email: body.email,
+      password: body.password,
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof AuthError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: 'Unable to sign in right now.' });
+  }
+});
+
+app.post('/api/auth/persona', (req, res) => {
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = loginPersonaAccount({
+      presetId: body.presetId,
+      displayName: body.displayName,
+      stage: body.stage,
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof AuthError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: 'Unable to open learner profile right now.' });
+  }
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.setHeader(
+    'Set-Cookie',
+    `fork_workspace=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
+  );
+  res.json({ ok: true });
 });
 
 // Load workspace state

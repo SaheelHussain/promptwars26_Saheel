@@ -1,7 +1,8 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
 
-export type AppView = 'discover' | 'experiments' | 'career_map' | 'evidence' | 'opportunities';
+export type WorkspaceView = 'discover' | 'experiments' | 'career_map' | 'evidence' | 'opportunities';
+export type AppView = 'login' | WorkspaceView;
 
 interface TopNavProps {
   activeView: AppView;
@@ -10,7 +11,7 @@ interface TopNavProps {
   onPrimaryAction: () => void;
 }
 
-const NAV_ITEMS: { id: AppView; label: string }[] = [
+const NAV_ITEMS: { id: WorkspaceView; label: string }[] = [
   { id: 'discover', label: 'Discover' },
   { id: 'experiments', label: 'Experiments' },
   { id: 'career_map', label: 'Career Map' },

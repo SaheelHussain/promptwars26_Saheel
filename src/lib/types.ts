@@ -279,3 +279,29 @@ export interface WorkspaceState {
   previousPlan: PlanSnapshot | null;
   lastPlanDiff: PlanDiff | null;
 }
+
+export type AuthProviderType = 'google' | 'email' | 'persona' | 'guest';
+
+export interface AuthAccount {
+  uid: string;
+  displayName: string;
+  email?: string;
+  stage: CareerStage;
+  provider: AuthProviderType;
+  subtitle?: string;
+}
+
+export interface PersonaPreset {
+  id: string;
+  displayName: string;
+  stage: CareerStage;
+  targetRole: RoleId;
+  tagline: string;
+}
+
+export interface AuthSessionResponse {
+  token: string;
+  account: AuthAccount;
+  workspace: WorkspaceState;
+}
+

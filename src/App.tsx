@@ -5,9 +5,9 @@
 
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { AlertCircle, Bot, Cloud, LogIn, LogOut } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, Bot, Cloud, LogIn, LogOut, UserCheck } from 'lucide-react';
 import { TopNav, type AppView } from './components/TopNav';
-import { apiRequest } from './lib/apiRequest';
+import { apiRequest, setApiAuthToken } from './lib/apiRequest';
 import { CAREER_STAGES, ROLES } from './lib/catalog';
 import {
   auth,
@@ -20,6 +20,8 @@ import type {
   AgentProposedAction,
   AgentResponse,
   AnalystSubmissionInput,
+  AuthAccount,
+  AuthSessionResponse,
   CareerStage,
   DiscoverProfile,
   PmSubmissionInput,
@@ -32,6 +34,9 @@ import type {
   WorkspaceState,
 } from './lib/types';
 
+const LoginView = lazy(() =>
+  import('./components/LoginView').then((module) => ({ default: module.LoginView }))
+);
 const DiscoverView = lazy(() =>
   import('./components/DiscoverView').then((module) => ({ default: module.DiscoverView }))
 );
@@ -104,6 +109,7 @@ function getInitialView(): AppView {
   const params = new URLSearchParams(window.location.search);
   const viewParam = params.get('view');
   if (
+    viewParam === 'login' ||
     viewParam === 'discover' ||
     viewParam === 'experiments' ||
     viewParam === 'career_map' ||
@@ -115,7 +121,7 @@ function getInitialView(): AppView {
   if (params.get('autostart') === '1') {
     return 'career_map';
   }
-  return 'discover';
+  return 'login';
 }
 
 export default function App() {
@@ -127,16 +133,22 @@ export default function App() {
   const [agentOpen, setAgentOpen] = useState(false);
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [localAccount, setLocalAccount] = useState<AuthAccount | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const guestStatePromiseRef = useRef<Promise<WorkspaceState> | null>(null);
   const stateRef = useRef<WorkspaceState | null>(null);
+  const activeViewRef = useRef<AppView>(activeView);
 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    activeViewRef.current = activeView;
+  }, [activeView]);
 
   const postWithState = useCallback(
     <T,>(url: string, body?: Record<string, unknown>): Promise<T> => {
@@ -157,6 +169,14 @@ export default function App() {
       guestStatePromiseRef.current = apiRequest<WorkspaceState>('/api/state');
     }
     return guestStatePromiseRef.current;
+  }, []);
+
+  const navigateTo = useCallback((view: AppView) => {
+    setActiveView(view);
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', view);
+    window.history.pushState({}, '', url);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   useEffect(() => {
@@ -193,6 +213,8 @@ export default function App() {
         return;
       }
 
+      setLocalAccount(null);
+      setApiAuthToken(null);
       setSyncingCloud(true);
       try {
         const guestFallback = await fetchInitialWorkspace();
@@ -204,6 +226,10 @@ export default function App() {
         if (active) {
           setState(hydrated);
           setActiveExperimentRole(hydrated.targetRole);
+          const explicitView = new URLSearchParams(window.location.search).get('view');
+          if (activeViewRef.current === 'login' && explicitView !== 'login') {
+            navigateTo('discover');
+          }
         }
       } catch (err) {
         if (active) {
@@ -222,7 +248,7 @@ export default function App() {
       active = false;
       unsubscribe();
     };
-  }, [fetchInitialWorkspace]);
+  }, [fetchInitialWorkspace, navigateTo]);
 
   useEffect(() => {
     const handlePopState = () => setActiveView(getInitialView());
@@ -244,14 +270,6 @@ export default function App() {
         );
       }
     }
-  };
-
-  const navigateTo = (view: AppView) => {
-    setActiveView(view);
-    const url = new URL(window.location.href);
-    url.searchParams.set('view', view);
-    window.history.pushState({}, '', url);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSaveDiscover = async (nextProfile: Partial<DiscoverProfile>) => {
@@ -410,13 +428,105 @@ export default function App() {
     }
   };
 
-  const handleSignIn = async () => {
+  const applyServerAuthSession = (session: AuthSessionResponse) => {
+    setApiAuthToken(session.token);
+    setLocalAccount(session.account);
+    setState(session.workspace);
+    setActiveExperimentRole(session.workspace.targetRole);
+    navigateTo('discover');
+  };
+
+  const handleGoogleSignIn = async () => {
     setAuthBusy(true);
     setSyncError(null);
     try {
+      setLocalAccount(null);
+      setApiAuthToken(null);
       await signInWithGoogle();
+      navigateTo('discover');
     } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Google Sign-In did not complete.');
+      const msg = err instanceof Error ? err.message : 'Google Sign-In did not complete.';
+      setSyncError(msg);
+      throw err;
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleEmailLogin = async (params: { email: string; password: string }) => {
+    setAuthBusy(true);
+    setSyncError(null);
+    try {
+      if (auth.currentUser) {
+        await signOutGoogle();
+      }
+      const res = await apiRequest<AuthSessionResponse>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      });
+      applyServerAuthSession(res);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleEmailRegister = async (params: {
+    displayName: string;
+    email: string;
+    password: string;
+    stage: CareerStage;
+  }) => {
+    setAuthBusy(true);
+    setSyncError(null);
+    try {
+      if (auth.currentUser) {
+        await signOutGoogle();
+      }
+      const res = await apiRequest<AuthSessionResponse>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      });
+      applyServerAuthSession(res);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handlePersonaLogin = async (params: {
+    presetId?: string;
+    displayName?: string;
+    stage?: CareerStage;
+  }) => {
+    setAuthBusy(true);
+    setSyncError(null);
+    try {
+      if (auth.currentUser) {
+        await signOutGoogle();
+      }
+      const res = await apiRequest<AuthSessionResponse>('/api/auth/persona', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      });
+      applyServerAuthSession(res);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleContinueAsGuest = async () => {
+    setAuthBusy(true);
+    setSyncError(null);
+    try {
+      setLocalAccount(null);
+      setApiAuthToken(null);
+      if (auth.currentUser) {
+        await signOutGoogle();
+      }
+      guestStatePromiseRef.current = null;
+      const guestState = await apiRequest<WorkspaceState>('/api/state');
+      setState(guestState);
+      setActiveExperimentRole(guestState.targetRole);
+      navigateTo('discover');
     } finally {
       setAuthBusy(false);
     }
@@ -426,13 +536,33 @@ export default function App() {
     setAuthBusy(true);
     setSyncError(null);
     try {
-      await signOutGoogle();
+      setLocalAccount(null);
+      setApiAuthToken(null);
+      if (auth.currentUser) {
+        await signOutGoogle();
+      }
+      await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }).catch(() => null);
+      guestStatePromiseRef.current = null;
+      const freshGuest = await apiRequest<WorkspaceState>('/api/state');
+      setState(freshGuest);
+      setActiveExperimentRole(freshGuest.targetRole);
+      navigateTo('login');
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : 'Unable to sign out.');
     } finally {
       setAuthBusy(false);
     }
   };
+
+  const activeAccount: AuthAccount | null = firebaseUser
+    ? {
+        uid: firebaseUser.uid,
+        displayName: firebaseUser.displayName || firebaseUser.email || 'Google Account',
+        email: firebaseUser.email ?? undefined,
+        stage: state?.stage ?? 'college',
+        provider: 'google',
+      }
+    : localAccount;
 
   const hasAnyExperiment = Boolean(
     state &&
@@ -467,7 +597,7 @@ export default function App() {
           tabIndex={-1}
           className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8"
         >
-          {!loading && state && (
+          {!loading && state && activeView !== 'login' && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-[#141414] border border-white/15 rounded-2xl">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-300">
                 <span>
@@ -490,17 +620,28 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-2.5">
-                {firebaseUser ? (
-                  <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {activeAccount ? (
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs text-[#E9FFCF]">
-                      <Cloud className="w-3.5 h-3.5 text-[#A0F532]" aria-hidden="true" />
-                      <span className="max-w-[150px] truncate">
-                        {syncingCloud
-                          ? 'Syncing...'
-                          : firebaseUser.displayName || firebaseUser.email || 'Synced'}
+                      {activeAccount.provider === 'google' ? (
+                        <Cloud className="w-3.5 h-3.5 text-[#A0F532]" aria-hidden="true" />
+                      ) : (
+                        <UserCheck className="w-3.5 h-3.5 text-[#A0F532]" aria-hidden="true" />
+                      )}
+                      <span className="max-w-[160px] truncate font-medium">
+                        {syncingCloud ? 'Syncing...' : activeAccount.displayName}
                       </span>
                     </span>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => navigateTo('login')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#1F1F1F] hover:bg-[#2A2A2A] border border-white/15 rounded-full whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      <ArrowLeftRight className="w-3 h-3 text-[#A0F532]" aria-hidden="true" />
+                      <span>Switch account</span>
+                    </button>
                     <button
                       type="button"
                       disabled={authBusy}
@@ -515,11 +656,11 @@ export default function App() {
                   <button
                     type="button"
                     disabled={authBusy}
-                    onClick={() => void handleSignIn()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#1F1F1F] hover:bg-[#2A2A2A] border border-white/15 rounded-full whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    onClick={() => navigateTo('login')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-zinc-200 bg-[#1F1F1F] hover:bg-[#2A2A2A] border border-white/15 rounded-full whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
                     <LogIn className="w-3.5 h-3.5 text-[#A0F532]" aria-hidden="true" />
-                    <span>{authBusy ? 'Signing in...' : 'Sign in to sync'}</span>
+                    <span>Sign in / Switch account</span>
                   </button>
                 )}
 
@@ -535,7 +676,7 @@ export default function App() {
             </div>
           )}
 
-          {syncError && (
+          {syncError && activeView !== 'login' && (
             <div
               role="alert"
               className="mb-6 bg-red-950/50 border border-red-400/40 rounded-2xl p-4 flex items-start justify-between gap-3 text-xs text-red-200"
@@ -589,6 +730,22 @@ export default function App() {
                 </div>
               }
             >
+              {activeView === 'login' && (
+                <LoginView
+                  currentAccount={activeAccount}
+                  authBusy={authBusy}
+                  externalError={syncError}
+                  onClearExternalError={() => setSyncError(null)}
+                  onGoogleSignIn={handleGoogleSignIn}
+                  onEmailLogin={handleEmailLogin}
+                  onEmailRegister={handleEmailRegister}
+                  onPersonaLogin={handlePersonaLogin}
+                  onContinueAsGuest={handleContinueAsGuest}
+                  onReturnToWorkspace={() => navigateTo('discover')}
+                  onSignOut={handleSignOut}
+                />
+              )}
+
               {activeView === 'discover' && (
                 <DiscoverView
                   profile={state.profile}
