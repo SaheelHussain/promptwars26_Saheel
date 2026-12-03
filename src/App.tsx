@@ -826,6 +826,8 @@ export default function App() {
                 <DiscoverView
                   profile={state.profile}
                   targetRole={state.targetRole}
+                  experiments={state.experiments}
+                  skillEvidence={state.skillEvidence}
                   onSaveDiscover={handleSaveDiscover}
                   onSelectPath={handleSelectPath}
                   onStartExperiment={handleStartExperiment}

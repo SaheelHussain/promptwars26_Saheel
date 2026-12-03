@@ -12,7 +12,14 @@ import {
   Check,
 } from 'lucide-react';
 import { CAREER_STAGES, ROLES } from '../lib/catalog';
-import type { CareerStage, DiscoverProfile, RoleId } from '../lib/types';
+import { buildCareerClaritySnapshot } from '../lib/careerClarity';
+import type {
+  CareerStage,
+  DiscoverProfile,
+  ExperimentAssessment,
+  RoleId,
+  SkillEvidenceRecord,
+} from '../lib/types';
 
 const INTEREST_OPTIONS = [
   'Solving campus problems',
@@ -26,6 +33,8 @@ const INTEREST_OPTIONS = [
 interface DiscoverViewProps {
   profile: DiscoverProfile;
   targetRole: RoleId;
+  experiments: Partial<Record<RoleId, ExperimentAssessment>>;
+  skillEvidence: Record<string, SkillEvidenceRecord>;
   onSaveDiscover: (
     nextProfile: Partial<DiscoverProfile> & { targetRole?: RoleId | 'undecided' }
   ) => Promise<void>;
@@ -85,11 +94,14 @@ const ROLE_CARDS: {
 export const DiscoverView: React.FC<DiscoverViewProps> = ({
   profile,
   targetRole,
+  experiments,
+  skillEvidence,
   onSaveDiscover,
   onSelectPath,
   onStartExperiment,
   onExploreExperiments,
   onOpenAgent,
+  hasCompletedAny,
 }) => {
   const pathChosen = Boolean(profile.pathChosen);
   const [stage, setStage] = useState<CareerStage>(profile.stage ?? 'college');
@@ -160,6 +172,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   };
 
   const activeStageMeta = CAREER_STAGES.find((s) => s.id === stage) ?? CAREER_STAGES[2];
+  const claritySnapshot = buildCareerClaritySnapshot(experiments, skillEvidence);
+  const reflectedCount = claritySnapshot.enjoymentSignals.filter(
+    (signal) => signal.enjoyed !== null
+  ).length;
 
   return (
     <div className="space-y-10">
@@ -247,6 +263,92 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </div>
         </div>
       </section>
+
+      {hasCompletedAny && (
+        <section
+          aria-labelledby="career-clarity-heading"
+          className="bg-[#141414] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-5"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
+            <div className="space-y-1.5 max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#A0F532]">
+                Clarity Snapshot · Evidence, not a personality guess
+              </p>
+              <h2
+                id="career-clarity-heading"
+                className="font-display text-2xl sm:text-3xl uppercase tracking-tight text-white"
+              >
+                What your work is telling you
+              </h2>
+              <p className="text-sm text-zinc-300">
+                Compare real work samples, your enjoyment reflections, and skills demonstrated.
+                These are signals to explore—not a verdict on your future.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 shrink-0">
+              <div className="min-w-[88px] rounded-xl border border-white/10 bg-[#1A1A1A] px-3 py-2.5">
+                <p className="text-[11px] text-zinc-400">Roles tested</p>
+                <p className="text-lg font-mono font-bold text-[#A0F532] tabular-nums">
+                  {claritySnapshot.testedRoleIds.length}/4
+                </p>
+              </div>
+              <div className="min-w-[88px] rounded-xl border border-white/10 bg-[#1A1A1A] px-3 py-2.5">
+                <p className="text-[11px] text-zinc-400">Work evidence</p>
+                <p className="text-lg font-mono font-bold text-white tabular-nums">
+                  {claritySnapshot.evidencedSkillCount}
+                </p>
+              </div>
+              <div className="min-w-[88px] rounded-xl border border-white/10 bg-[#1A1A1A] px-3 py-2.5">
+                <p className="text-[11px] text-zinc-400">Reflections</p>
+                <p className="text-lg font-mono font-bold text-[#E9FFCF] tabular-nums">
+                  {reflectedCount}/{claritySnapshot.testedRoleIds.length}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {claritySnapshot.enjoymentSignals.map((signal) => (
+              <span
+                key={signal.roleId}
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1A1A1A] px-3 py-1.5 text-xs"
+              >
+                <span className="font-semibold text-white">{ROLES[signal.roleId].shortTitle}</span>
+                <span className="text-zinc-400">
+                  {signal.enjoyed === 'yes'
+                    ? 'Enjoyed'
+                    : signal.enjoyed === 'somewhat'
+                      ? 'Mixed / curious'
+                      : signal.enjoyed === 'no'
+                        ? 'Did not enjoy'
+                        : 'Reflection pending'}
+                </span>
+              </span>
+            ))}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-white/10 pt-4">
+            <p className="text-sm text-zinc-300">
+              {claritySnapshot.nextRoleId
+                ? `Next comparison: try ${ROLES[claritySnapshot.nextRoleId].title} before choosing a path.`
+                : 'You have tested all four work samples. Compare the signals with your evidence and decide what to deepen next.'}
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                claritySnapshot.nextRoleId
+                  ? onStartExperiment(claritySnapshot.nextRoleId)
+                  : onOpenAgent()
+              }
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-[#0B0B0B] bg-[#A0F532] hover:bg-[#b1f952] rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {claritySnapshot.nextRoleId ? 'Test next role' : 'Compare with Career Agent'}
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Stage Journey Bar (Class 10 -> Intermediate -> College -> Internship -> Dream Job) */}
       <section className="bg-[#141414] border border-white/15 rounded-2xl p-5 space-y-3">
