@@ -59,9 +59,8 @@ async function generateWithResilience(
   params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
 ) {
   const modelsToTry = [
-    'gemini-4-hydrogen',
+    'gemini-3.5-flash-lite',
     'gemini-3.1-flash-lite',
-    'gemini-2.5-flash',
   ] as const;
   let lastError: unknown;
 
@@ -69,7 +68,7 @@ async function generateWithResilience(
     const model = modelsToTry[i];
     try {
       const config =
-        model !== 'gemini-4-hydrogen' && params.config
+        model !== 'gemini-3.5-flash-lite' && params.config
           ? {
               ...params.config,
               thinkingConfig: undefined,
