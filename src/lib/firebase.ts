@@ -4,21 +4,10 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import {
-  doc,
-  getDoc,
-  getDocFromServer,
-  getFirestore,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  writeBatch,
-} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { WorkspaceState } from './types';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 export enum OperationType {
@@ -73,17 +62,6 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-void testConnection();
-
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
     return value.map((item) => stripUndefined(item)) as unknown as T;
@@ -128,6 +106,10 @@ export async function loadOrCreateUserWorkspace(
   user: User,
   guestFallbackState: WorkspaceState
 ): Promise<WorkspaceState> {
+  const { doc, getDoc, getFirestore, serverTimestamp, setDoc, writeBatch } = await import(
+    'firebase/firestore'
+  );
+  const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
   const userPath = `users/${user.uid}`;
   const workspacePath = `users/${user.uid}/workspaces/main`;
   const userRef = doc(db, 'users', user.uid);
@@ -203,6 +185,8 @@ export async function loadOrCreateUserWorkspace(
 }
 
 export async function saveWorkspaceToFirestore(uid: string, state: WorkspaceState): Promise<void> {
+  const { doc, getFirestore, serverTimestamp, updateDoc } = await import('firebase/firestore');
+  const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
   const workspacePath = `users/${uid}/workspaces/main`;
   const workspaceRef = doc(db, 'users', uid, 'workspaces', 'main');
   const payload = {
