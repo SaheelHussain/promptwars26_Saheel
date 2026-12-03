@@ -4,9 +4,11 @@ import { SKILLS } from '../lib/catalog.ts';
 import { buildCareerPlan } from '../lib/planner.ts';
 import type { DiscoverProfile, SkillEvidenceRecord, WorkspaceState } from '../lib/types';
 
-const DATA_DIR = process.env.VERCEL
-  ? path.join('/tmp', 'fork-data')
-  : path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.FORK_DATA_DIR
+  ? path.resolve(process.env.FORK_DATA_DIR)
+  : process.env.VERCEL
+    ? path.join('/tmp', 'fork-data')
+    : path.resolve(process.cwd(), '.data');
 const WORKSPACE_DIR = path.join(DATA_DIR, 'workspaces');
 const memoryFallbackStates = new Map<string, WorkspaceState>();
 

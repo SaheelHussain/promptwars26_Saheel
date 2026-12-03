@@ -61,9 +61,11 @@ const VALID_ROLES: RoleId[] = [
   'product_manager',
 ];
 
-const DATA_DIR = process.env.VERCEL
-  ? path.join('/tmp', 'fork-data')
-  : path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.FORK_DATA_DIR
+  ? path.resolve(process.env.FORK_DATA_DIR)
+  : process.env.VERCEL
+    ? path.join('/tmp', 'fork-data')
+    : path.resolve(process.cwd(), '.data');
 const ACCOUNTS_FILE = path.resolve(DATA_DIR, 'accounts.json');
 
 if (!ACCOUNTS_FILE.startsWith(DATA_DIR + path.sep)) {
