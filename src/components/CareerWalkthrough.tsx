@@ -9,6 +9,8 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 
 const SCENE_SECONDS = 10;
@@ -17,7 +19,7 @@ const SCENES = [
   {
     title: 'Start as a guest',
     description:
-      'Aarav opens FORK without creating an account and finds one guided space for the whole career journey.',
+      'Aarav enters as a guest and explores one connected career workspace without account setup.',
     previewTitle: 'Explore without signing up',
     tags: ['Guest access', 'One connected workspace'],
     icon: Compass,
@@ -25,7 +27,7 @@ const SCENES = [
   {
     title: 'Discover through real work',
     description:
-      'Set a career stage, interests and weekly time, then compare four career lenses on one shared problem.',
+      'He shares interests and weekly hours, then compares four career lenses through one real problem.',
     previewTitle: 'Choose a work sample',
     tags: ['Data', 'UX', 'Engineering', 'Product'],
     icon: BarChart3,
@@ -33,7 +35,7 @@ const SCENES = [
   {
     title: 'Try a short experiment',
     description:
-      'Complete a role-specific task, receive grounded feedback and reflect on what felt energizing.',
+      'Short role-based tasks reveal the work; feedback and reflection capture skills and enjoyment.',
     previewTitle: 'Learn by doing',
     tags: ['Work sample', 'Feedback', 'Reflection'],
     icon: Compass,
@@ -41,7 +43,7 @@ const SCENES = [
   {
     title: 'Adapt a realistic roadmap',
     description:
-      'Change your target, weekly hours or focus. The plan updates and carries transferable evidence forward.',
+      'He adjusts role, hours and focus. The roadmap adapts while preserving transferable evidence.',
     previewTitle: 'Make the plan fit real life',
     tags: ['Weekly plan', 'Skill gaps', 'What-if changes'],
     icon: Map,
@@ -49,7 +51,7 @@ const SCENES = [
   {
     title: 'Build a proof-backed identity',
     description:
-      'Turn assessed work and project deliverables into a verifiable skills ledger and shareable profile.',
+      'Assessed skills and real projects form a proof-backed profile, not a keyword-stuffed resume.',
     previewTitle: 'Show what you can prove',
     tags: ['Evidence ledger', 'Projects', 'Markdown profile'],
     icon: FolderGit2,
@@ -57,7 +59,7 @@ const SCENES = [
   {
     title: 'Find opportunities and next steps',
     description:
-      'Match opportunities to verified evidence, practice selection questions and connect the next move with the Career Agent.',
+      'He finds evidence-matched opportunities, practices selection questions and asks the Career Agent what to do next.',
     previewTitle: 'Make evidence actionable',
     tags: ['Opportunity match', 'Selection prep', 'AI Career Agent'],
     icon: Briefcase,
@@ -77,6 +79,17 @@ function formatTime(seconds: number): string {
 export const CareerWalkthrough: React.FC = () => {
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const activeSceneIndex = Math.min(Math.floor(currentTime / SCENE_SECONDS), SCENES.length - 1);
+  const activeScene = SCENES[activeSceneIndex];
+  const SceneIcon = activeScene.icon;
+
+  useEffect(() => {
+    setVoiceSupported(
+      'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'
+    );
+  }, []);
 
   useEffect(() => {
     if (!playing) return;
@@ -87,12 +100,25 @@ export const CareerWalkthrough: React.FC = () => {
   }, [playing]);
 
   useEffect(() => {
+    if (!playing || !voiceEnabled || !voiceSupported) return;
+
+    window.speechSynthesis.cancel();
+    const narration = new SpeechSynthesisUtterance(
+      `${activeScene.title}. ${activeScene.description}`
+    );
+    narration.rate = 1.08;
+    const englishVoice = window.speechSynthesis
+      .getVoices()
+      .find((voice) => voice.lang.toLowerCase().startsWith('en'));
+    if (englishVoice) narration.voice = englishVoice;
+    window.speechSynthesis.speak(narration);
+
+    return () => window.speechSynthesis.cancel();
+  }, [activeScene.description, activeScene.title, playing, voiceEnabled, voiceSupported]);
+
+  useEffect(() => {
     if (currentTime >= TOTAL_SECONDS) setPlaying(false);
   }, [currentTime]);
-
-  const activeSceneIndex = Math.min(Math.floor(currentTime / SCENE_SECONDS), SCENES.length - 1);
-  const activeScene = SCENES[activeSceneIndex];
-  const SceneIcon = activeScene.icon;
 
   const togglePlayback = () => {
     if (playing) {
@@ -229,6 +255,27 @@ export const CareerWalkthrough: React.FC = () => {
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           Restart
         </button>
+        <button
+          type="button"
+          onClick={() => setVoiceEnabled((enabled) => !enabled)}
+          disabled={!voiceSupported}
+          aria-pressed={voiceEnabled && voiceSupported}
+          aria-label={
+            voiceSupported
+              ? voiceEnabled
+                ? 'Turn narration off'
+                : 'Turn narration on'
+              : 'Voice narration is not available in this browser'
+          }
+          className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3.5 py-2.5 text-xs font-semibold text-zinc-200 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {voiceSupported && voiceEnabled ? (
+            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          {voiceSupported ? (voiceEnabled ? 'Voice on' : 'Voice off') : 'Captions only'}
+        </button>
         <label className="sr-only" htmlFor="career-walkthrough-progress">
           Walkthrough playback position
         </label>
@@ -251,7 +298,7 @@ export const CareerWalkthrough: React.FC = () => {
       </div>
 
       <p className="text-[11px] text-zinc-500">
-        Animated illustration, not footage of a real person or a live account.
+        Voice uses your browser's built-in speech. Animated illustration, not real-user footage.
       </p>
     </section>
   );
