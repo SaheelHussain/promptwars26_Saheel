@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { AlertCircle, ArrowRight, Bot, Send, X } from 'lucide-react';
+import type { AgentChatMessage } from '../lib/agentChatHistory';
 import type { AgentProposedAction, AgentResponse } from '../lib/types';
 
 interface CareerAgentDrawerProps {
   open: boolean;
   onClose: () => void;
+  history: AgentChatMessage[];
+  onAppendHistory: (message: AgentChatMessage) => void;
   onAskAgent: (message: string) => Promise<AgentResponse>;
   onApplyAction: (action: AgentProposedAction) => Promise<void>;
 }
@@ -19,6 +22,8 @@ const QUICK_PROMPTS = [
 export const CareerAgentDrawer: React.FC<CareerAgentDrawerProps> = ({
   open,
   onClose,
+  history,
+  onAppendHistory,
   onAskAgent,
   onApplyAction,
 }) => {
@@ -26,9 +31,6 @@ export const CareerAgentDrawer: React.FC<CareerAgentDrawerProps> = ({
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [history, setHistory] = useState<
-    { role: 'user' | 'agent'; text: string; insight?: string; action?: AgentProposedAction | null }[]
-  >([]);
 
   if (!open) return null;
 
@@ -37,19 +39,16 @@ export const CareerAgentDrawer: React.FC<CareerAgentDrawerProps> = ({
     if (!trimmed || loading) return;
     setError(null);
     setInput('');
-    setHistory((prev) => [...prev, { role: 'user', text: trimmed }]);
+    onAppendHistory({ role: 'user', text: trimmed });
     setLoading(true);
     try {
       const res = await onAskAgent(trimmed);
-      setHistory((prev) => [
-        ...prev,
-        {
-          role: 'agent',
-          text: res.reply,
-          insight: res.crossModuleInsight,
-          action: res.proposedAction ?? null,
-        },
-      ]);
+      onAppendHistory({
+        role: 'agent',
+        text: res.reply,
+        insight: res.crossModuleInsight,
+        action: res.proposedAction ?? null,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Career Agent failed to respond.');
     } finally {

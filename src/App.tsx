@@ -8,6 +8,13 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AlertCircle, ArrowLeftRight, Bot, Cloud, LogIn, LogOut, UserCheck } from 'lucide-react';
 import { TopNav, type AppView } from './components/TopNav';
 import { apiRequest, setApiAuthToken } from './lib/apiRequest';
+import {
+  clearAgentChatHistory,
+  getAgentChatStorageKey,
+  loadAgentChatHistory,
+  saveAgentChatHistory,
+  type AgentChatMessage,
+} from './lib/agentChatHistory';
 import { CAREER_STAGES, ROLES } from './lib/catalog';
 import {
   auth,
@@ -137,6 +144,16 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [agentHistory, setAgentHistory] = useState<AgentChatMessage[]>([]);
+  const [loadedAgentHistoryKey, setLoadedAgentHistoryKey] = useState<string | null>(null);
+
+  const agentHistoryKey = getAgentChatStorageKey(
+    firebaseUser
+      ? { uid: firebaseUser.uid, provider: 'google' }
+      : localAccount
+        ? { uid: localAccount.uid, provider: localAccount.provider }
+        : null
+  );
 
   const guestStatePromiseRef = useRef<Promise<WorkspaceState> | null>(null);
   const stateRef = useRef<WorkspaceState | null>(null);
@@ -149,6 +166,28 @@ export default function App() {
   useEffect(() => {
     activeViewRef.current = activeView;
   }, [activeView]);
+
+  useEffect(() => {
+    setAgentOpen(false);
+    try {
+      setAgentHistory(loadAgentChatHistory(window.localStorage, agentHistoryKey));
+    } catch (err) {
+      console.error('[Career Agent] Failed to load saved chat history.', err);
+      setAgentHistory([]);
+      setSyncError('Unable to load saved Career Agent chat history in this browser.');
+    }
+    setLoadedAgentHistoryKey(agentHistoryKey);
+  }, [agentHistoryKey]);
+
+  useEffect(() => {
+    if (loadedAgentHistoryKey !== agentHistoryKey) return;
+    try {
+      saveAgentChatHistory(window.localStorage, agentHistoryKey, agentHistory);
+    } catch (err) {
+      console.error('[Career Agent] Failed to save chat history.', err);
+      setSyncError('Unable to save Career Agent chat history in this browser.');
+    }
+  }, [agentHistory, agentHistoryKey, loadedAgentHistoryKey]);
 
   const postWithState = useCallback(
     <T,>(url: string, body?: Record<string, unknown>): Promise<T> => {
@@ -560,6 +599,18 @@ export default function App() {
     setAuthBusy(true);
     setSyncError(null);
     try {
+      try {
+        clearAgentChatHistory(window.localStorage, agentHistoryKey);
+        const guestHistoryKey = getAgentChatStorageKey(null);
+        if (guestHistoryKey !== agentHistoryKey) {
+          clearAgentChatHistory(window.localStorage, guestHistoryKey);
+        }
+      } catch (err) {
+        console.error('[Career Agent] Failed to clear chat history on sign-out.', err);
+        setSyncError('Unable to clear saved Career Agent chat history in this browser.');
+      }
+      setAgentHistory([]);
+      setAgentOpen(false);
       setLocalAccount(null);
       setApiAuthToken(null);
       if (auth.currentUser) {
@@ -858,6 +909,10 @@ export default function App() {
             <CareerAgentDrawer
               open={agentOpen}
               onClose={() => setAgentOpen(false)}
+              history={loadedAgentHistoryKey === agentHistoryKey ? agentHistory : []}
+              onAppendHistory={(message) =>
+                setAgentHistory((current) => [...current, message])
+              }
               onAskAgent={handleAskAgent}
               onApplyAction={handleApplyAgentAction}
             />
