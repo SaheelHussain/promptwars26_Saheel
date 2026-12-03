@@ -1,5 +1,9 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
+  AiServiceBusyError,
+  generateWithResilience as generateWithRetryFallback,
+} from './aiResilience.ts';
+import {
   ANALYST_SCENARIO_DATA,
   CAREER_STAGES,
   PM_INITIATIVES,
@@ -61,15 +65,8 @@ async function generateWithResilience(
   ai: GoogleGenAI,
   params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
 ) {
-  const modelsToTry = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-  ] as const;
-  let lastError: unknown;
-
-  for (let i = 0; i < modelsToTry.length; i++) {
-    const model = modelsToTry[i];
-    try {
+  try {
+    return await generateWithRetryFallback((model) => {
       const config =
         model !== 'gemini-3.5-flash-lite' && params.config
           ? {
@@ -78,32 +75,16 @@ async function generateWithResilience(
             }
           : params.config;
 
-      return await ai.models.generateContent({
+      return ai.models.generateContent({
         ...params,
         model,
         config,
       });
-    } catch (err) {
-      lastError = err;
-      const msg = (err instanceof Error ? err.message : String(err)).toUpperCase();
-      const canRetry =
-        msg.includes('408') ||
-        msg.includes('429') ||
-        msg.includes('500') ||
-        msg.includes('502') ||
-        msg.includes('503') ||
-        msg.includes('504') ||
-        msg.includes('UNAVAILABLE') ||
-        msg.includes('RESOURCE_EXHAUSTED') ||
-        msg.includes('NOT_FOUND') ||
-        msg.includes('NOT FOUND');
-      if (!canRetry || i === modelsToTry.length - 1) {
-        break;
-      }
-    }
+    });
+  } catch (err) {
+    if (err instanceof AiServiceBusyError) throw err;
+    throw new Error(extractReadableAiError(err));
   }
-
-  throw new Error(extractReadableAiError(lastError));
 }
 
 function validateRubricArray(raw: unknown): StructuredFeedbackItem[] {

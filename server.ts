@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto';
 import { evaluateAnalystNumbers } from './src/lib/analystCheck.ts';
 import { ACTIVITIES, OPPORTUNITIES, SKILL_BY_ID } from './src/lib/catalog.ts';
 import { buildCareerPlan, diffPlans } from './src/lib/planner.ts';
+import { AiServiceBusyError } from './src/server/aiResilience.ts';
 import type {
   AnalystSubmissionInput,
   CareerStage,
@@ -57,6 +58,12 @@ function sendAiError(
   fallbackMessage: string
 ) {
   const message = err instanceof Error ? err.message : fallbackMessage;
+  if (err instanceof AiServiceBusyError) {
+    console.error(`${context} error after Gemini retries:`, err.providerError);
+    res.setHeader('Retry-After', '2');
+    res.status(503).json({ error: message });
+    return;
+  }
   if (message.includes('GEMINI_API_KEY is not configured')) {
     res.status(503).json({ error: message });
     return;
