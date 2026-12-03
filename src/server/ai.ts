@@ -39,6 +39,9 @@ function getAiClient(): GoogleGenAI {
       headers: {
         'User-Agent': 'aistudio-build',
       },
+      retryOptions: {
+        attempts: 1,
+      },
     },
   });
 }
@@ -82,18 +85,21 @@ async function generateWithResilience(
       });
     } catch (err) {
       lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = (err instanceof Error ? err.message : String(err)).toUpperCase();
       const canRetry =
-        msg.includes('503') ||
-        msg.includes('UNAVAILABLE') ||
+        msg.includes('408') ||
         msg.includes('429') ||
-        msg.includes('404') ||
+        msg.includes('500') ||
+        msg.includes('502') ||
+        msg.includes('503') ||
+        msg.includes('504') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('RESOURCE_EXHAUSTED') ||
         msg.includes('NOT_FOUND') ||
-        msg.includes('not found');
+        msg.includes('NOT FOUND');
       if (!canRetry || i === modelsToTry.length - 1) {
         break;
       }
-      await new Promise((resolve) => setTimeout(resolve, 400 * (i + 1)));
     }
   }
 
