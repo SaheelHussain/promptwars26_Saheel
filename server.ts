@@ -43,6 +43,7 @@ import {
 import {
   AuthError,
   PERSONA_PRESETS,
+  type IssuedAuthSession,
   extractBearerToken,
   loginEmailAccount,
   loginPersonaAccount,
@@ -99,6 +100,30 @@ function isValidStage(stage: unknown): stage is CareerStage {
 export const app = express();
 app.use(express.json({ limit: '1mb' }));
 
+function getSessionCookie(req: express.Request): string | null {
+  const cookie = req.headers.cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('fork_session='));
+  return cookie ? cookie.slice('fork_session='.length) : null;
+}
+
+function setSessionCookie(res: express.Response, token: string): void {
+  res.setHeader(
+    'Set-Cookie',
+    `fork_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=315360000${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
+  );
+}
+
+function clearSessionCookie(): string {
+  return `fork_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
+}
+
+function sendAuthSession(res: express.Response, session: IssuedAuthSession): void {
+  setSessionCookie(res, session.token);
+  res.json({ account: session.account, workspace: session.workspace });
+}
+
 function getWorkspaceId(req: express.Request, res: express.Response): string {
   if (typeof res.locals.workspaceId === 'string') {
     return res.locals.workspaceId;
@@ -129,10 +154,21 @@ app.use('/api', (req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cache-Control', 'no-store');
 
-  if (req.headers.authorization) {
-    const token = extractBearerToken(req.headers.authorization);
+  if (req.path.startsWith('/auth/') && req.path !== '/auth/session') {
+    next();
+    return;
+  }
+
+  const sessionCookie = getSessionCookie(req);
+  if (req.headers.authorization || sessionCookie) {
+    const token = req.headers.authorization
+      ? extractBearerToken(req.headers.authorization)
+      : sessionCookie;
     const session = token ? verifySessionToken(token) : null;
     if (!session) {
+      if (!req.headers.authorization && sessionCookie) {
+        res.setHeader('Set-Cookie', clearSessionCookie());
+      }
       res.status(401).json({ error: 'Your session expired. Please sign in again.' });
       return;
     }
@@ -213,7 +249,8 @@ app.post('/api/auth/register', (req, res) => {
       stage: body.stage,
       targetRole: body.targetRole,
     });
-    res.status(201).json(result);
+    setSessionCookie(res, result.token);
+    res.status(201).json({ account: result.account, workspace: result.workspace });
   } catch (err) {
     if (err instanceof AuthError) {
       res.status(err.status).json({ error: err.message });
@@ -230,7 +267,7 @@ app.post('/api/auth/login', (req, res) => {
       email: body.email,
       password: body.password,
     });
-    res.json(result);
+    sendAuthSession(res, result);
   } catch (err) {
     if (err instanceof AuthError) {
       res.status(err.status).json({ error: err.message });
@@ -249,7 +286,7 @@ app.post('/api/auth/persona', (req, res) => {
       stage: body.stage,
       targetRole: body.targetRole,
     });
-    res.json(result);
+    sendAuthSession(res, result);
   } catch (err) {
     if (err instanceof AuthError) {
       res.status(err.status).json({ error: err.message });
@@ -260,10 +297,10 @@ app.post('/api/auth/persona', (req, res) => {
 });
 
 app.post('/api/auth/logout', (_req, res) => {
-  res.setHeader(
-    'Set-Cookie',
-    `fork_workspace=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
-  );
+  res.setHeader('Set-Cookie', [
+    `fork_workspace=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`,
+    clearSessionCookie(),
+  ]);
   res.json({ ok: true });
 });
 

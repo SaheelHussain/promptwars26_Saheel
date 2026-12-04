@@ -74,16 +74,6 @@ function normalizeServerErrorMessage(rawMessage: string, status: number): string
 
 const STARTING_RETRY_DELAYS_MS = [800, 1200];
 
-let sessionAuthToken: string | null = null;
-
-export function setApiAuthToken(token: string | null): void {
-  sessionAuthToken = token;
-}
-
-export function getApiAuthToken(): string | null {
-  return sessionAuthToken;
-}
-
 export async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
   const method = (options?.method ?? 'GET').toUpperCase();
 
@@ -93,13 +83,13 @@ export async function apiRequest<T>(url: string, options?: RequestInit): Promise
       const mergedHeaders: Record<string, string> = {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        ...(sessionAuthToken ? { Authorization: `Bearer ${sessionAuthToken}` } : {}),
         ...(options?.headers && !Array.isArray(options.headers) && !(options.headers instanceof Headers)
           ? (options.headers as Record<string, string>)
           : {}),
       };
       res = await fetch(url, {
         ...options,
+        credentials: 'same-origin',
         headers: mergedHeaders,
       });
     } catch (err) {

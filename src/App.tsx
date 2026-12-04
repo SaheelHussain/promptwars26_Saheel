@@ -7,7 +7,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AlertCircle, ArrowLeftRight, Bot, Cloud, LogIn, LogOut, UserCheck } from 'lucide-react';
 import { TopNav, type AppView } from './components/TopNav';
-import { apiRequest, setApiAuthToken } from './lib/apiRequest';
+import { ApiRequestError, apiRequest } from './lib/apiRequest';
 import {
   clearAgentChatHistory,
   getAgentChatStorageKey,
@@ -220,13 +220,32 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    fetchInitialWorkspace()
-      .then((data) => {
-        if (mounted) {
-          setState((prev) => prev ?? data);
-          setActiveExperimentRole(data.targetRole);
+    const loadWorkspace = async () => {
+      let restoredAccount: AuthAccount | null = null;
+      try {
+        const session = await apiRequest<{ account: AuthAccount }>('/api/auth/session');
+        restoredAccount = session.account;
+      } catch (err) {
+        if (!(err instanceof ApiRequestError && err.status === 401)) {
+          throw err;
         }
-      })
+      }
+
+      const data = await fetchInitialWorkspace();
+      if (!mounted) return;
+
+      setState((prev) => prev ?? data);
+      setActiveExperimentRole(data.targetRole);
+      if (restoredAccount) {
+        setLocalAccount(restoredAccount);
+        const explicitView = new URLSearchParams(window.location.search).get('view');
+        if (activeViewRef.current === 'login' && explicitView !== 'login') {
+          navigateTo('discover');
+        }
+      }
+    };
+
+    loadWorkspace()
       .catch((err) => {
         if (mounted) {
           setLoadError(err instanceof Error ? err.message : 'Unable to load workspace.');
@@ -239,7 +258,7 @@ export default function App() {
     return () => {
       mounted = false;
     };
-  }, [fetchInitialWorkspace]);
+  }, [fetchInitialWorkspace, navigateTo]);
 
   useEffect(() => {
     let active = true;
@@ -253,9 +272,10 @@ export default function App() {
       }
 
       setLocalAccount(null);
-      setApiAuthToken(null);
       setSyncingCloud(true);
       try {
+        await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+        guestStatePromiseRef.current = null;
         const guestFallback = await fetchInitialWorkspace();
         const syncedState = await loadOrCreateUserWorkspace(user, guestFallback);
         const hydrated = await apiRequest<WorkspaceState>('/api/workspace/hydrate', {
@@ -496,7 +516,6 @@ export default function App() {
   };
 
   const applyServerAuthSession = (session: AuthSessionResponse) => {
-    setApiAuthToken(session.token);
     setLocalAccount(session.account);
     setState(session.workspace);
     setActiveExperimentRole(session.workspace.targetRole);
@@ -569,12 +588,12 @@ export default function App() {
     setAuthBusy(true);
     setSyncError(null);
     try {
+      await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+      guestStatePromiseRef.current = null;
       setLocalAccount(null);
-      setApiAuthToken(null);
       if (auth.currentUser) {
         await signOutGoogle();
       }
-      guestStatePromiseRef.current = null;
       const guestState = await apiRequest<WorkspaceState>('/api/state');
       setState(guestState);
       setActiveExperimentRole(guestState.targetRole);
@@ -600,12 +619,11 @@ export default function App() {
       }
       setAgentHistory([]);
       setAgentOpen(false);
-      setLocalAccount(null);
-      setApiAuthToken(null);
       if (auth.currentUser) {
         await signOutGoogle();
       }
-      await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }).catch(() => null);
+      await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+      setLocalAccount(null);
       guestStatePromiseRef.current = null;
       const freshGuest = await apiRequest<WorkspaceState>('/api/state');
       setState(freshGuest);

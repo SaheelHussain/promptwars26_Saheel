@@ -24,6 +24,7 @@ test('registers two distinct email users with isolated workspaces and verifies s
   assert.equal(regA.account.stage, 'college');
   assert.equal(regA.workspace.profile.pathChosen, false);
   assert.equal(verifySessionToken(regA.token)?.uid, regA.account.uid);
+  assert.equal(verifySessionToken(regA.token)?.exp, undefined);
 
   const regB = registerEmailAccount({
     email: emailB,

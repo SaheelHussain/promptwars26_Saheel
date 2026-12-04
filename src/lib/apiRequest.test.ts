@@ -159,6 +159,23 @@ test('parses valid JSON responses cleanly', async () => {
   );
 });
 
+test('includes same-origin cookies for persistent sign-in sessions', async () => {
+  let credentials: RequestCredentials | undefined;
+  await withMockFetch(
+    async (_input, init) => {
+      credentials = init?.credentials;
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+    async () => {
+      await apiRequest('/api/auth/session');
+      assert.equal(credentials, 'same-origin');
+    }
+  );
+});
+
 test('retries automatically when preview proxy returns "Starting Server..." HTML splash', async () => {
   let calls = 0;
   await withMockFetch(

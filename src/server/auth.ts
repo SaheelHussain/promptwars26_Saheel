@@ -43,7 +43,11 @@ interface SessionTokenPayload {
   provider: 'email' | 'persona';
   workspaceId: string;
   subtitle?: string;
-  exp: number;
+  exp?: number;
+}
+
+export interface IssuedAuthSession extends AuthSessionResponse {
+  token: string;
 }
 
 const VALID_STAGES: CareerStage[] = [
@@ -72,9 +76,7 @@ if (!ACCOUNTS_FILE.startsWith(DATA_DIR + path.sep)) {
   throw new Error('Invalid accounts storage path configuration.');
 }
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET?.trim() || randomBytes(32).toString('hex');
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+let sessionSecret: string | null | undefined;
 
 const memoryAccounts = new Map<string, StoredAccount>();
 
@@ -166,9 +168,36 @@ function verifyPassword(password: string, salt: string, storedHashHex: string): 
   return timingSafeEqual(derived, stored);
 }
 
+function getSessionSecret(): string | null {
+  if (sessionSecret !== undefined) return sessionSecret;
+
+  const configuredSecret = process.env.SESSION_SECRET?.trim();
+  if (configuredSecret) {
+    sessionSecret = configuredSecret;
+  } else if (process.env.VERCEL) {
+    sessionSecret = null;
+  } else {
+    sessionSecret = randomBytes(32).toString('hex');
+  }
+
+  return sessionSecret;
+}
+
+function requireSessionSecret(): string {
+  const secret = getSessionSecret();
+  if (!secret) {
+    throw new AuthError(
+      'Sign-in is not configured on this Vercel deployment. Add a stable SESSION_SECRET environment variable and redeploy.',
+      503
+    );
+  }
+  return secret;
+}
+
 function signSessionToken(payload: SessionTokenPayload): string {
+  const secret = requireSessionSecret();
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
-  const signature = createHmac('sha256', SESSION_SECRET)
+  const signature = createHmac('sha256', secret)
     .update(encoded)
     .digest('base64url');
   return `${encoded}.${signature}`;
@@ -185,8 +214,10 @@ export function verifySessionToken(token: string): SessionTokenPayload | null {
   if (parts.length !== 2) return null;
   const [encoded, providedSig] = parts;
   if (!encoded || !providedSig) return null;
+  const secret = getSessionSecret();
+  if (!secret) return null;
 
-  const expectedSig = createHmac('sha256', SESSION_SECRET)
+  const expectedSig = createHmac('sha256', secret)
     .update(encoded)
     .digest('base64url');
 
@@ -204,8 +235,8 @@ export function verifySessionToken(token: string): SessionTokenPayload | null {
       typeof parsed.uid !== 'string' ||
       typeof parsed.workspaceId !== 'string' ||
       !/^[a-zA-Z0-9_-]{16,128}$/.test(parsed.workspaceId) ||
-      typeof parsed.exp !== 'number' ||
-      parsed.exp <= Date.now()
+      (parsed.exp !== undefined &&
+        (typeof parsed.exp !== 'number' || parsed.exp <= Date.now()))
     ) {
       return null;
     }
@@ -306,7 +337,8 @@ export function registerEmailAccount(input: {
   displayName: unknown;
   stage?: unknown;
   targetRole?: unknown;
-}): AuthSessionResponse {
+}): IssuedAuthSession {
+  requireSessionSecret();
   const email = normalizeEmail(input.email);
   const password = normalizePassword(input.password, true);
   const displayName = normalizeDisplayName(input.displayName, '');
@@ -359,7 +391,6 @@ export function registerEmailAccount(input: {
     stage,
     provider: 'email',
     workspaceId,
-    exp: Date.now() + SESSION_TTL_MS,
   };
 
   const account: AuthAccount = {
@@ -380,7 +411,8 @@ export function registerEmailAccount(input: {
 export function loginEmailAccount(input: {
   email: unknown;
   password: unknown;
-}): AuthSessionResponse {
+}): IssuedAuthSession {
+  requireSessionSecret();
   const email = normalizeEmail(input.email);
   const password = normalizePassword(input.password, false);
 
@@ -400,7 +432,6 @@ export function loginEmailAccount(input: {
     stage: stored.stage,
     provider: 'email',
     workspaceId: stored.workspaceId,
-    exp: Date.now() + SESSION_TTL_MS,
   };
 
   const account: AuthAccount = {
@@ -423,7 +454,8 @@ export function loginPersonaAccount(input: {
   displayName?: unknown;
   stage?: unknown;
   targetRole?: unknown;
-}): AuthSessionResponse {
+}): IssuedAuthSession {
+  requireSessionSecret();
   if (typeof input.presetId === 'string' && input.presetId.trim().length > 0) {
     const preset = PERSONA_PRESETS.find((p) => p.id === input.presetId);
     if (!preset) {
@@ -462,7 +494,6 @@ export function loginPersonaAccount(input: {
       provider: 'persona',
       workspaceId,
       subtitle: preset.tagline,
-      exp: Date.now() + SESSION_TTL_MS,
     };
 
     const account: AuthAccount = {
@@ -513,7 +544,6 @@ export function loginPersonaAccount(input: {
     provider: 'persona',
     workspaceId,
     subtitle: 'Quick Learner Profile',
-    exp: Date.now() + SESSION_TTL_MS,
   };
 
   const account: AuthAccount = {

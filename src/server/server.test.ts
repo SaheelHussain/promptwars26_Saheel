@@ -55,6 +55,14 @@ function workspaceCookie(response: Response): string {
   return cookie;
 }
 
+function sessionCookie(response: Response): string {
+  const cookie = response.headers
+    .get('set-cookie')
+    ?.match(/fork_session=[^;]+/)?.[0];
+  assert.ok(cookie, 'expected a persistent session cookie');
+  return cookie;
+}
+
 test('persona login issues a session accepted by the protected session endpoint', async () => {
   const personasResponse = await fetch(`${baseUrl}/api/auth/personas`);
   assert.equal(personasResponse.status, 200);
@@ -65,19 +73,25 @@ test('persona login issues a session accepted by the protected session endpoint'
 
   const loginResponse = await fetch(`${baseUrl}/api/auth/persona`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: 'fork_session=invalid.token',
+    },
     body: JSON.stringify({ presetId: 'aarav_class10' }),
   });
   assert.equal(loginResponse.status, 200);
   const login = (await loginResponse.json()) as {
-    token: string;
     account: { displayName: string; stage: string };
   };
   assert.equal(login.account.displayName, 'Aarav Mehta');
   assert.equal(login.account.stage, 'class_10');
+  assert.equal('token' in login, false);
+  const cookie = sessionCookie(loginResponse);
+  assert.match(loginResponse.headers.get('set-cookie') ?? '', /HttpOnly/);
+  assert.match(loginResponse.headers.get('set-cookie') ?? '', /Max-Age=315360000/);
 
   const sessionResponse = await fetch(`${baseUrl}/api/auth/session`, {
-    headers: { Authorization: `Bearer ${login.token}` },
+    headers: { Cookie: cookie },
   });
   assert.equal(sessionResponse.status, 200);
   const session = (await sessionResponse.json()) as {
@@ -85,6 +99,16 @@ test('persona login issues a session accepted by the protected session endpoint'
   };
   assert.equal(session.account.displayName, 'Aarav Mehta');
   assert.ok(session.account.uid);
+
+  const logoutResponse = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Cookie: cookie },
+  });
+  assert.equal(logoutResponse.status, 200);
+  assert.match(logoutResponse.headers.get('set-cookie') ?? '', /fork_session=;.*Max-Age=0/);
+
+  const signedOutSession = await fetch(`${baseUrl}/api/auth/session`);
+  assert.equal(signedOutSession.status, 401);
 });
 
 test('rejects invalid bearer tokens and invalid discover constraints', async () => {
@@ -97,6 +121,12 @@ test('rejects invalid bearer tokens and invalid discover constraints', async () 
     'Your session expired. Please sign in again.'
   );
   assert.equal(sessionResponse.headers.get('x-content-type-options'), 'nosniff');
+
+  const invalidCookieSession = await fetch(`${baseUrl}/api/auth/session`, {
+    headers: { Cookie: 'fork_session=invalid.token' },
+  });
+  assert.equal(invalidCookieSession.status, 401);
+  assert.match(invalidCookieSession.headers.get('set-cookie') ?? '', /Max-Age=0/);
 
   const discoverResponse = await fetch(`${baseUrl}/api/discover`, {
     method: 'POST',

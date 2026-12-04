@@ -308,7 +308,6 @@ export interface PersonaPreset {
 }
 
 export interface AuthSessionResponse {
-  token: string;
   account: AuthAccount;
   workspace: WorkspaceState;
 }
