@@ -97,6 +97,10 @@ function isValidStage(stage: unknown): stage is CareerStage {
   return typeof stage === 'string' && VALID_STAGES.includes(stage as CareerStage);
 }
 
+function hasNonEmptyText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 export const app = express();
 app.use(express.json({ limit: '1mb' }));
 
@@ -327,7 +331,7 @@ app.post('/api/reset', (req, res) => {
 // Discover: save stage & constraints & generate recommendations across all 4 roles
 app.post('/api/discover', async (req, res) => {
   try {
-    const body = req.body as Partial<DiscoverProfile> & {
+    const body = (req.body ?? {}) as Partial<DiscoverProfile> & {
       targetRole?: RoleId | 'undecided';
     };
     const weeklyHours = Number(body.weeklyHours);
@@ -399,11 +403,11 @@ app.post('/api/experiments/analyst/submit', async (req, res) => {
   try {
     const input = req.body as AnalystSubmissionInput;
     if (
-      !input?.largestDropoffStage?.trim() ||
-      !input?.largestDropoffPercent?.trim() ||
-      !input?.overallConversionPercent?.trim() ||
-      !input?.mobileConversionPercent?.trim() ||
-      !input?.explanation?.trim()
+      !hasNonEmptyText(input?.largestDropoffStage) ||
+      !hasNonEmptyText(input?.largestDropoffPercent) ||
+      !hasNonEmptyText(input?.overallConversionPercent) ||
+      !hasNonEmptyText(input?.mobileConversionPercent) ||
+      !hasNonEmptyText(input?.explanation)
     ) {
       res
         .status(400)
@@ -550,9 +554,10 @@ app.post('/api/experiments/ux/submit', async (req, res) => {
     if (
       !Array.isArray(input?.topIssues) ||
       input.topIssues.length === 0 ||
-      !input?.prioritizedChange?.trim() ||
-      !input?.usabilityReasoning?.trim() ||
-      !input?.tradeoffAnalysis?.trim()
+      !input.topIssues.every(hasNonEmptyText) ||
+      !hasNonEmptyText(input?.prioritizedChange) ||
+      !hasNonEmptyText(input?.usabilityReasoning) ||
+      !hasNonEmptyText(input?.tradeoffAnalysis)
     ) {
       res.status(400).json({
         error:
@@ -678,9 +683,10 @@ app.post('/api/experiments/swe/submit', async (req, res) => {
     if (
       !Array.isArray(input?.selectedRootCauses) ||
       input.selectedRootCauses.length === 0 ||
-      !input?.apiFixPlan?.trim() ||
-      !input?.statePreservationFix?.trim() ||
-      !input?.tradeoffAnalysis?.trim()
+      !input.selectedRootCauses.every(hasNonEmptyText) ||
+      !hasNonEmptyText(input?.apiFixPlan) ||
+      !hasNonEmptyText(input?.statePreservationFix) ||
+      !hasNonEmptyText(input?.tradeoffAnalysis)
     ) {
       res.status(400).json({
         error: 'Select at least one root cause and fill in your API fix, state preservation fix, and tradeoffs.',
@@ -804,9 +810,10 @@ app.post('/api/experiments/pm/submit', async (req, res) => {
     if (
       !Array.isArray(input?.selectedInitiatives) ||
       input.selectedInitiatives.length === 0 ||
-      !input?.sprintDecision?.trim() ||
-      !input?.successMetric?.trim() ||
-      !input?.guardrailAndTradeoff?.trim()
+      !input.selectedInitiatives.every(hasNonEmptyText) ||
+      !hasNonEmptyText(input?.sprintDecision) ||
+      !hasNonEmptyText(input?.successMetric) ||
+      !hasNonEmptyText(input?.guardrailAndTradeoff)
     ) {
       res.status(400).json({
         error: 'Select initiatives and complete your sprint decision, success metric, and guardrail tradeoff.',
@@ -931,7 +938,7 @@ app.post('/api/experiments/:roleId/reflect', (req, res) => {
     return;
   }
 
-  const body = req.body as ReflectionInput;
+  const body = (req.body ?? {}) as ReflectionInput;
   if (!body?.enjoyed || !['yes', 'somewhat', 'no'].includes(body.enjoyed)) {
     res.status(400).json({ error: 'Please select whether you enjoyed this work.' });
     return;
@@ -968,7 +975,7 @@ app.post('/api/experiments/:roleId/reflect', (req, res) => {
 
 // Career Map "What if?" Planner: change destination, weekly hours, scope mode, or stage
 app.post('/api/plan/constraints', (req, res) => {
-  const body = req.body as {
+  const body = (req.body ?? {}) as {
     targetRole?: RoleId | 'undecided';
     pathChosen?: boolean;
     weeklyHours?: number;
@@ -1029,7 +1036,7 @@ app.post('/api/plan/constraints', (req, res) => {
 
 // #3 Learn & Upskill: verify practice check or toggle activity completion
 app.post('/api/plan/toggle-activity', (req, res) => {
-  const { activityId, selectedOptionIndex } = req.body as {
+  const { activityId, selectedOptionIndex } = (req.body ?? {}) as {
     activityId?: string;
     selectedOptionIndex?: number;
   };
@@ -1098,13 +1105,17 @@ app.post('/api/plan/toggle-activity', (req, res) => {
 // #4 Build & Showcase: submit a real deliverable artifact for Gemini rubric review
 app.post('/api/showcase/submit', async (req, res) => {
   try {
-    const { activityId, artifactUrl, summary } = req.body as {
+    const { activityId, artifactUrl, summary } = (req.body ?? {}) as {
       activityId?: string;
       artifactUrl?: string;
       summary?: string;
     };
 
-    if (!activityId || !summary?.trim()) {
+    if (
+      !hasNonEmptyText(activityId) ||
+      !hasNonEmptyText(summary) ||
+      (artifactUrl !== undefined && typeof artifactUrl !== 'string')
+    ) {
       res.status(400).json({ error: 'Select a project and describe what you built.' });
       return;
     }
@@ -1202,7 +1213,7 @@ app.post('/api/identity/narrative', async (req, res) => {
 // #7 Internships & Jobs: generate tailored interview / selection question
 app.post('/api/selection/question', async (req, res) => {
   try {
-    const { opportunityId } = req.body as { opportunityId?: string };
+    const { opportunityId } = (req.body ?? {}) as { opportunityId?: string };
     const opportunity = OPPORTUNITIES.find((o) => o.id === opportunityId);
     if (!opportunity) {
       res.status(404).json({ error: 'Opportunity not found.' });
@@ -1224,13 +1235,17 @@ app.post('/api/selection/question', async (req, res) => {
 // #7 Internships & Jobs: evaluate candidate practice answer
 app.post('/api/selection/critique', async (req, res) => {
   try {
-    const { opportunityId, question, answer } = req.body as {
+    const { opportunityId, question, answer } = (req.body ?? {}) as {
       opportunityId?: string;
       question?: string;
       answer?: string;
     };
     const opportunity = OPPORTUNITIES.find((o) => o.id === opportunityId);
-    if (!opportunity || !question?.trim() || !answer?.trim()) {
+    if (
+      !opportunity ||
+      !hasNonEmptyText(question) ||
+      !hasNonEmptyText(answer)
+    ) {
       res.status(400).json({ error: 'Opportunity, question, and answer are required.' });
       return;
     }
@@ -1250,11 +1265,11 @@ app.post('/api/selection/critique', async (req, res) => {
 // #8 Your AI Career Agent: connected cross-module orchestration
 app.post('/api/agent/assist', async (req, res) => {
   try {
-    const { message, conversationHistory: rawConversationHistory } = req.body as {
+    const { message, conversationHistory: rawConversationHistory } = (req.body ?? {}) as {
       message?: string;
       conversationHistory?: unknown;
     };
-    if (!message?.trim()) {
+    if (!hasNonEmptyText(message)) {
       res.status(400).json({ error: 'Ask your Career Agent a question or constraint update.' });
       return;
     }
@@ -1268,8 +1283,12 @@ app.post('/api/agent/assist', async (req, res) => {
 });
 
 app.post('/api/skills/self-report', (req, res) => {
-  const { skillId, note } = req.body as { skillId?: string; note?: string };
-  if (!skillId || !SKILL_BY_ID[skillId]) {
+  const { skillId, note } = (req.body ?? {}) as { skillId?: string; note?: string };
+  if (
+    !hasNonEmptyText(skillId) ||
+    !SKILL_BY_ID[skillId] ||
+    (note !== undefined && typeof note !== 'string')
+  ) {
     res.status(400).json({ error: 'Valid skillId is required.' });
     return;
   }
@@ -1312,8 +1331,23 @@ app.use(
     next: express.NextFunction
   ) => {
     if (req.path.startsWith('/api')) {
-      const message = err instanceof Error ? err.message : 'Internal server error.';
-      res.status(500).json({ error: message });
+      if (err instanceof Error && 'status' in err && typeof err.status === 'number') {
+        const status = err.status;
+        if (status >= 400 && status < 500) {
+          const errorType = 'type' in err ? err.type : undefined;
+          const message =
+            errorType === 'entity.parse.failed'
+              ? 'Request body must be a JSON object or array.'
+              : status === 413
+                ? 'Request body is too large.'
+                : 'Invalid API request.';
+          res.status(status).json({ error: message });
+          return;
+        }
+      }
+
+      console.error('Unhandled API error:', err);
+      res.status(500).json({ error: 'Internal server error.' });
       return;
     }
     next(err);

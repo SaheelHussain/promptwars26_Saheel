@@ -58,7 +58,9 @@ Instead of guessing from abstract descriptions, students tackle the exact same p
    Create a `.env` file based on `.env.example`:
    ```env
    GEMINI_API_KEY="your_gemini_api_key"
+   SESSION_SECRET="your_private_random_secret"
    ```
+   Generate `SESSION_SECRET` with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Never commit `.env` or share this value.
 
 3. **Start the development server (runs on port `3000`):**
    ```bash
@@ -99,6 +101,14 @@ AI Studio may require Google Cloud billing for a paid project. Starter Tier avai
 4. In the Cloud Run service's **Security** or **Variables & Secrets** settings, add `GEMINI_API_KEY` as a Secret Manager secret to enable Gemini-powered evaluations. Never commit the key to the repository.
 
 The app's `.data` file is local to a Cloud Run instance and is not durable or shared across instances. Use a managed database before relying on workspace state as persistent user data.
+
+### Deploy to Vercel
+
+1. Import the GitHub repository into Vercel and deploy the `main` branch.
+2. In **Project → Settings → Environment Variables**, add `GEMINI_API_KEY` and a stable `SESSION_SECRET`. Apply them to Production and Preview as needed.
+3. Redeploy after saving environment variables. Sign in again once if you had an older session.
+
+Vercel's `/tmp` storage is temporary and not shared between serverless instances. For durable accounts and workspaces, connect a managed database rather than relying on the local file store.
 
 ---
 

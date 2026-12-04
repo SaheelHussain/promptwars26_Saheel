@@ -63,6 +63,16 @@ function sessionCookie(response: Response): string {
   return cookie;
 }
 
+function postJson(pathname: string, body: unknown, cookie?: string): Promise<Response> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (cookie) headers.Cookie = cookie;
+  return fetch(`${baseUrl}${pathname}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
 test('persona login issues a session accepted by the protected session endpoint', async () => {
   const personasResponse = await fetch(`${baseUrl}/api/auth/personas`);
   assert.equal(personasResponse.status, 200);
@@ -136,6 +146,17 @@ test('rejects invalid bearer tokens and invalid discover constraints', async () 
   assert.equal(discoverResponse.status, 400);
   assert.equal((await discoverResponse.json()).error, 'Weekly hours must be between 1 and 40.');
 
+  const malformedJsonResponse = await fetch(`${baseUrl}/api/discover`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: 'null',
+  });
+  assert.equal(malformedJsonResponse.status, 400);
+  assert.equal(
+    (await malformedJsonResponse.json()).error,
+    'Request body must be a JSON object or array.'
+  );
+
   const activityResponse = await fetch(`${baseUrl}/api/plan/toggle-activity`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -143,6 +164,180 @@ test('rejects invalid bearer tokens and invalid discover constraints', async () 
   });
   assert.equal(activityResponse.status, 400);
   assert.equal((await activityResponse.json()).error, 'activityId is required.');
+
+  const missingActivityResponse = await postJson('/api/plan/toggle-activity', {
+    activityId: 'not-in-plan',
+  });
+  assert.equal(missingActivityResponse.status, 404);
+});
+
+test('hydrates, persists, and resets workspace state for one guest', async () => {
+  const initialResponse = await fetch(`${baseUrl}/api/state`);
+  assert.equal(initialResponse.status, 200);
+  const cookie = workspaceCookie(initialResponse);
+  const initial = (await initialResponse.json()) as { stage: string };
+  assert.equal(initial.stage, 'college');
+
+  const hydrateResponse = await postJson(
+    '/api/workspace/hydrate',
+    { stage: 'internship', targetRole: 'ux_designer', weeklyHours: 12 },
+    cookie
+  );
+  assert.equal(hydrateResponse.status, 200);
+  const hydrated = (await hydrateResponse.json()) as {
+    stage: string;
+    targetRole: string;
+    weeklyHours: number;
+  };
+  assert.equal(hydrated.stage, 'internship');
+  assert.equal(hydrated.targetRole, 'ux_designer');
+  assert.equal(hydrated.weeklyHours, 12);
+
+  const resetResponse = await postJson('/api/reset', {}, cookie);
+  assert.equal(resetResponse.status, 200);
+  const reset = (await resetResponse.json()) as {
+    stage: string;
+    weeklyHours: number;
+    completedActivityIds: string[];
+  };
+  assert.equal(reset.stage, 'college');
+  assert.equal(reset.weeklyHours, 6);
+  assert.deepEqual(reset.completedActivityIds, []);
+});
+
+test('rejects malformed experiment and AI request fields before evaluation', async () => {
+  const invalidRequests: Array<{ path: string; body: unknown }> = [
+    {
+      path: '/api/experiments/analyst/submit',
+      body: {
+        largestDropoffStage: 6,
+        largestDropoffPercent: '20',
+        overallConversionPercent: '40',
+        mobileConversionPercent: '30',
+        explanation: 'A comparison of mobile and desktop users.',
+      },
+    },
+    {
+      path: '/api/experiments/ux/submit',
+      body: {
+        topIssues: [42],
+        prioritizedChange: 'Improve the registration form.',
+        usabilityReasoning: 'Users miss the required fields.',
+        tradeoffAnalysis: 'This keeps the change small.',
+      },
+    },
+    {
+      path: '/api/experiments/swe/submit',
+      body: {
+        selectedRootCauses: [null],
+        apiFixPlan: 'Preserve the submitted form state.',
+        statePreservationFix: 'Retry the same request safely.',
+        tradeoffAnalysis: 'This avoids duplicate registrations.',
+      },
+    },
+    {
+      path: '/api/experiments/pm/submit',
+      body: {
+        selectedInitiatives: ['repair-form'],
+        sprintDecision: 'Ship the form fix first.',
+        successMetric: 1,
+        guardrailAndTradeoff: 'Monitor duplicate registrations.',
+      },
+    },
+    {
+      path: '/api/showcase/submit',
+      body: { activityId: 'da_interpretation_drill', summary: 12 },
+    },
+    {
+      path: '/api/showcase/submit',
+      body: {
+        activityId: 'da_interpretation_drill',
+        summary: 'A completed project summary.',
+        artifactUrl: 12,
+      },
+    },
+    {
+      path: '/api/selection/critique',
+      body: {
+        opportunityId: 'opp_forage_data',
+        question: 12,
+        answer: 'I would compare conversion rates by device.',
+      },
+    },
+    {
+      path: '/api/agent/assist',
+      body: { message: 12 },
+    },
+    {
+      path: '/api/skills/self-report',
+      body: { skillId: 'sql_querying', note: 12 },
+    },
+  ];
+
+  for (const request of invalidRequests) {
+    const response = await postJson(request.path, request.body);
+    assert.equal(response.status, 400, `${request.path} should reject malformed input`);
+    const result = (await response.json()) as { error?: string };
+    assert.ok(result.error, `${request.path} should return a clear validation error`);
+  }
+
+  const missingOpportunityResponse = await postJson('/api/selection/question', {
+    opportunityId: 'not-an-opportunity',
+  });
+  assert.equal(missingOpportunityResponse.status, 404);
+});
+
+test('reports missing Gemini configuration clearly without making a provider request', async () => {
+  const originalKeys = {
+    gemini: process.env.GEMINI_API_KEY,
+    google: process.env.GOOGLE_API_KEY,
+    api: process.env.API_KEY,
+  };
+  process.env.GEMINI_API_KEY = '';
+  delete process.env.GOOGLE_API_KEY;
+  delete process.env.API_KEY;
+
+  try {
+    const response = await postJson('/api/agent/assist', {
+      message: 'Help me decide what to focus on next.',
+    });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /GEMINI_API_KEY is not configured/i);
+  } finally {
+    if (originalKeys.gemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKeys.gemini;
+
+    if (originalKeys.google === undefined) delete process.env.GOOGLE_API_KEY;
+    else process.env.GOOGLE_API_KEY = originalKeys.google;
+
+    if (originalKeys.api === undefined) delete process.env.API_KEY;
+    else process.env.API_KEY = originalKeys.api;
+  }
+});
+
+test('records a reflection only after the experiment exists', async () => {
+  const initialResponse = await fetch(`${baseUrl}/api/state`);
+  const cookie = workspaceCookie(initialResponse);
+  const initial = (await initialResponse.json()) as Record<string, unknown>;
+
+  const hydrateResponse = await postJson(
+    '/api/workspace/hydrate',
+    { ...initial, experiments: { data_analyst: {} } },
+    cookie
+  );
+  assert.equal(hydrateResponse.status, 200);
+
+  const reflectionResponse = await postJson(
+    '/api/experiments/data_analyst/reflect',
+    { enjoyed: 'somewhat', feltDifficult: 'Interpreting the funnel', notes: 'Useful exercise.' },
+    cookie
+  );
+  assert.equal(reflectionResponse.status, 200);
+  const updated = (await reflectionResponse.json()) as {
+    experiments: Record<string, { reflection?: { enjoyed: string; notes: string } }>;
+  };
+  assert.equal(updated.experiments.data_analyst.reflection?.enjoyed, 'somewhat');
+  assert.equal(updated.experiments.data_analyst.reflection?.notes, 'Useful exercise.');
 });
 
 test('persists planner changes per workspace without leaking them to another guest', async () => {

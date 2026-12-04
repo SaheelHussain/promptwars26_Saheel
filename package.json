@@ -11,7 +11,7 @@
     "test": "node --import tsx --test src/lib/planner.test.ts src/lib/apiRequest.test.ts src/lib/analystCheck.test.ts src/lib/agentChatHistory.test.ts src/lib/careerClarity.test.ts src/lib/stageWorkflows.test.ts src/server/agentContext.test.ts src/server/aiResilience.test.ts src/server/auth.test.ts src/server/server.test.ts",
     "test:coverage": "node --experimental-test-coverage --import tsx --test src/lib/planner.test.ts src/lib/apiRequest.test.ts src/lib/analystCheck.test.ts src/lib/agentChatHistory.test.ts src/lib/careerClarity.test.ts src/lib/stageWorkflows.test.ts src/server/agentContext.test.ts src/server/aiResilience.test.ts src/server/auth.test.ts src/server/server.test.ts",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit && eslint ."
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -28,6 +28,11 @@
     "react-dom": "^19.0.1",
     "tsx": "^4.23.15",
     "vite": "^8.3.0"
+  },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "^1.13.6"
+    }
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
