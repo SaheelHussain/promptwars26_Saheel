@@ -23,6 +23,7 @@ import {
   signOutGoogle,
 } from './lib/firebase';
 import type {
+  AgentConversationMessage,
   AgentProposedAction,
   AgentResponse,
   AnalystSubmissionInput,
@@ -462,8 +463,14 @@ export default function App() {
     );
   };
 
-  const handleAskAgent = async (message: string): Promise<AgentResponse> => {
-    return postWithState<AgentResponse>('/api/agent/assist', { message });
+  const handleAskAgent = async (
+    message: string,
+    conversationHistory: AgentConversationMessage[]
+  ): Promise<AgentResponse> => {
+    return postWithState<AgentResponse>('/api/agent/assist', {
+      message,
+      conversationHistory,
+    });
   };
 
   const handleApplyAgentAction = async (action: AgentProposedAction) => {

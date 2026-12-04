@@ -1,14 +1,21 @@
 import React, { useState } from 'react';
 import { AlertCircle, ArrowRight, Bot, Send, X } from 'lucide-react';
 import type { AgentChatMessage } from '../lib/agentChatHistory';
-import type { AgentProposedAction, AgentResponse } from '../lib/types';
+import type {
+  AgentConversationMessage,
+  AgentProposedAction,
+  AgentResponse,
+} from '../lib/types';
 
 interface CareerAgentDrawerProps {
   open: boolean;
   onClose: () => void;
   history: AgentChatMessage[];
   onAppendHistory: (message: AgentChatMessage) => void;
-  onAskAgent: (message: string) => Promise<AgentResponse>;
+  onAskAgent: (
+    message: string,
+    conversationHistory: AgentConversationMessage[]
+  ) => Promise<AgentResponse>;
   onApplyAction: (action: AgentProposedAction) => Promise<void>;
 }
 
@@ -42,7 +49,8 @@ export const CareerAgentDrawer: React.FC<CareerAgentDrawerProps> = ({
     onAppendHistory({ role: 'user', text: trimmed });
     setLoading(true);
     try {
-      const res = await onAskAgent(trimmed);
+      const conversationHistory = history.slice(-8).map(({ role, text }) => ({ role, text }));
+      const res = await onAskAgent(trimmed, conversationHistory);
       onAppendHistory({
         role: 'agent',
         text: res.reply,

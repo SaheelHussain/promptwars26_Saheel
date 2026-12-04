@@ -252,6 +252,11 @@ export interface AgentResponse {
   proposedAction?: AgentProposedAction | null;
 }
 
+export interface AgentConversationMessage {
+  role: 'user' | 'agent';
+  text: string;
+}
+
 export interface SelectionPrepQuestion {
   question: string;
   whyInterviewersAskThis: string;

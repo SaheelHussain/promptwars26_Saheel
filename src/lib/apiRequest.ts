@@ -64,7 +64,7 @@ function normalizeServerErrorMessage(rawMessage: string, status: number): string
     return getFriendlyStatusMessage(status);
   }
   if (cleaned.includes('GEMINI_API_KEY is not configured')) {
-    return 'AI feedback is not configured on this server yet. Add GEMINI_API_KEY in Settings > Secrets (or Vercel Environment Variables) and try again.';
+    return 'Gemini is not configured on this server. For local preview, copy .env.example to .env, add GEMINI_API_KEY, and restart npm run dev. For a published app, add GEMINI_API_KEY in Settings > Secrets (or your hosting provider’s environment variables) and redeploy.';
   }
   if (/Unexpected token|is not valid JSON|JSON\.parse/i.test(cleaned)) {
     return 'We received an unreadable response from the server. Please try again in a moment.';

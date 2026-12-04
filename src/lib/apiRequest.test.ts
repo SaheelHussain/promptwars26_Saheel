@@ -100,6 +100,32 @@ test('preserves structured JSON validation error messages on HTTP 400', async ()
   );
 });
 
+test('explains how to configure Gemini for local and published servers', async () => {
+  await withMockFetch(
+    async () =>
+      new Response(
+        JSON.stringify({ error: 'GEMINI_API_KEY is not configured on the server.' }),
+        {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      ),
+    async () => {
+      await assert.rejects(
+        () => apiRequest('/api/agent/assist', { method: 'POST' }),
+        (err: unknown) => {
+          assert.ok(err instanceof ApiRequestError);
+          assert.equal(err.status, 503);
+          assert.match(err.message, /copy \.env\.example to \.env/i);
+          assert.match(err.message, /restart npm run dev/i);
+          assert.match(err.message, /redeploy/i);
+          return true;
+        }
+      );
+    }
+  );
+});
+
 test('maps network failures to a friendly offline/connection message', async () => {
   await withMockFetch(
     async () => {

@@ -7,6 +7,7 @@ import { evaluateAnalystNumbers } from './src/lib/analystCheck.ts';
 import { ACTIVITIES, OPPORTUNITIES, SKILL_BY_ID } from './src/lib/catalog.ts';
 import { buildCareerPlan, diffPlans } from './src/lib/planner.ts';
 import { AiServiceBusyError } from './src/server/aiResilience.ts';
+import { sanitizeAgentConversationHistory } from './src/server/agentContext.ts';
 import type {
   AnalystSubmissionInput,
   CareerStage,
@@ -1212,13 +1213,17 @@ app.post('/api/selection/critique', async (req, res) => {
 // #8 Your AI Career Agent: connected cross-module orchestration
 app.post('/api/agent/assist', async (req, res) => {
   try {
-    const { message } = req.body as { message?: string };
+    const { message, conversationHistory: rawConversationHistory } = req.body as {
+      message?: string;
+      conversationHistory?: unknown;
+    };
     if (!message?.trim()) {
       res.status(400).json({ error: 'Ask your Career Agent a question or constraint update.' });
       return;
     }
     const state = loadWorkspaceState(getWorkspaceId(req, res));
-    const result = await runCareerAgentWithAI(message.trim(), state);
+    const conversationHistory = sanitizeAgentConversationHistory(rawConversationHistory);
+    const result = await runCareerAgentWithAI(message.trim(), state, conversationHistory);
     res.json(result);
   } catch (err) {
     sendAiError(res, 'POST /api/agent/assist', err, 'Career Agent failed to respond.');
