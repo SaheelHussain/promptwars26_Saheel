@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   ANALYST_SCENARIO_DATA,
+  CAREER_STAGES,
   PM_INITIATIVES,
   ROLES,
   SWE_CODE_SNIPPET,
@@ -17,11 +18,13 @@ import {
   UX_FRICTION_POINTS,
 } from '../lib/catalog';
 import { evaluateAnalystNumbers } from '../lib/analystCheck';
+import { getStageWorkflow } from '../lib/stageWorkflows';
 import type {
   AnalystSubmissionInput,
   DeterministicAnalystResult,
   EnjoymentChoice,
   ExperimentAssessment,
+  CareerStage,
   PmSubmissionInput,
   ReflectionInput,
   RoleId,
@@ -30,6 +33,7 @@ import type {
 } from '../lib/types';
 
 interface ExperimentsViewProps {
+  stage: CareerStage;
   activeRole: RoleId;
   onSelectRole: (roleId: RoleId) => void;
   experiments: Partial<Record<RoleId, ExperimentAssessment>>;
@@ -55,6 +59,7 @@ const ROLE_TABS: RoleId[] = [
 ];
 
 export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
+  stage,
   activeRole,
   onSelectRole,
   experiments,
@@ -118,6 +123,7 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
   const [quickMathResult, setQuickMathResult] = useState<DeterministicAnalystResult | null>(null);
 
   const currentAssessment = experiments[activeRole];
+  const stageWorkflow = getStageWorkflow(stage, activeRole);
 
   const [enjoyed, setEnjoyed] = useState<EnjoymentChoice>(
     currentAssessment?.reflection?.enjoyed ?? 'yes'
@@ -361,13 +367,19 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
       <section className="bg-[#141414] border border-white/15 rounded-2xl p-6 flex flex-col gap-5">
         <div className="space-y-1.5 max-w-3xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#A0F532]">
-            Shared scenario · {ROLES[activeRole].experimentDuration} career test drive
+            {stageWorkflow.stageTitle} · {ROLES[activeRole].experimentDuration}
           </p>
           <h1 className="font-display text-2xl sm:text-4xl uppercase tracking-tight text-white leading-tight text-balance">
-            Students keep abandoning your college&rsquo;s event-registration website.
+            {stageWorkflow.experimentTitle}
           </h1>
           <p className="text-sm text-zinc-300">
-            Test the exact same problem across four distinct career lenses: Data Analyst, UX Designer, Software Engineer, or Product Manager.
+            {stageWorkflow.goal} {stageWorkflow.experimentFocus}
+          </p>
+          <p className="text-xs font-medium text-[#D8F7B1]">
+            Stage focus: {stageWorkflow.experimentInstruction}
+          </p>
+          <p className="text-xs text-zinc-400">
+            The CampusFest scenario stays consistent for a fair comparison; the challenge framing and AI feedback adapt to your stage.
           </p>
         </div>
 
@@ -393,6 +405,33 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
               </button>
             );
           })}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-xl border border-white/10 bg-[#1A1A1A] p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#A0F532]">
+              Your stage workflow
+            </p>
+            <ol className="mt-3 space-y-2">
+              {stageWorkflow.steps.map((step, index) => (
+                <li key={step} className="flex items-start gap-2.5 text-xs text-zinc-200">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#A0F532] text-[10px] font-bold text-[#0B0B0B]">
+                    {index + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#1A1A1A] p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#A0F532]">
+              What this experiment tests
+            </p>
+            <p className="mt-2 text-sm text-zinc-200">{stageWorkflow.experimentFocus}</p>
+            <p className="mt-3 text-xs leading-relaxed text-zinc-400">
+              Success at this stage: {stageWorkflow.successSignal}
+            </p>
+          </div>
         </div>
       </section>
 
@@ -1181,6 +1220,9 @@ export const ExperimentsView: React.FC<ExperimentsViewProps> = ({
               <div className="space-y-1 max-w-2xl">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#A0F532]">
                   Assessed in this task · {ROLES[activeRole].title}
+                  {currentAssessment.stage
+                    ? ` · ${CAREER_STAGES.find((item) => item.id === currentAssessment.stage)?.label ?? 'Career stage'}`
+                    : ''}
                 </p>
                 <h2 className="text-xl font-bold text-white">
                   Experiment Feedback &amp; Verifiable Evidence

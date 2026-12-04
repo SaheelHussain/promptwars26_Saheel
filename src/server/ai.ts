@@ -13,9 +13,11 @@ import {
   SWE_SCENARIO_ISSUES,
   UX_FRICTION_POINTS,
 } from '../lib/catalog.ts';
+import { getStageEvaluationGuidance } from '../lib/stageWorkflows.ts';
 import type {
   AgentResponse,
   AnalystSubmissionInput,
+  CareerStage,
   DeterministicAnalystResult,
   DiscoverProfile,
   IdentityNarrative,
@@ -187,7 +189,8 @@ Tailor the framing to their stage (${stageMeta?.label ?? profile.stage}) and wee
 
 export async function evaluateAnalystSubmissionWithAI(
   input: AnalystSubmissionInput,
-  deterministic: DeterministicAnalystResult
+  deterministic: DeterministicAnalystResult,
+  stage: CareerStage = 'college'
 ): Promise<{
   summary: string;
   rubricFeedback: StructuredFeedbackItem[];
@@ -206,6 +209,9 @@ export async function evaluateAnalystSubmissionWithAI(
     .join('\n');
 
   const prompt = `Evaluate a learner's Data Analyst experiment submission on the CampusFest Registration Funnel.
+
+LEARNER STAGE EXPECTATIONS:
+${getStageEvaluationGuidance(stage)}
 
 DATASET FACTS:
 ${ANALYST_SCENARIO_DATA.funnelStages.map((s) => `${s.stage}: ${s.users} users (${s.stepDropPct}% step drop)`).join('\n')}
@@ -229,7 +235,7 @@ Provide:
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a rigorous yet encouraging senior Data Analyst mentor. Quote the student’s actual words accurately, watch closely for correlation-vs-causation errors (like blaming Instagram instead of mobile friction), and never invent facts they did not write.',
+        `You are a rigorous yet encouraging senior Data Analyst mentor. ${getStageEvaluationGuidance(stage)} Quote the student’s actual words accurately, watch closely for correlation-vs-causation errors (like blaming Instagram instead of mobile friction), and never invent facts they did not write.`,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       responseMimeType: 'application/json',
       responseSchema: {
@@ -279,7 +285,10 @@ Provide:
   };
 }
 
-export async function evaluateUxSubmissionWithAI(input: UxSubmissionInput): Promise<{
+export async function evaluateUxSubmissionWithAI(
+  input: UxSubmissionInput,
+  stage: CareerStage = 'college'
+): Promise<{
   summary: string;
   rubricFeedback: StructuredFeedbackItem[];
   interfaceEvalHeadline: string;
@@ -294,6 +303,9 @@ export async function evaluateUxSubmissionWithAI(input: UxSubmissionInput): Prom
   );
 
   const prompt = `Evaluate a learner's UX Designer experiment submission on the CampusFest Registration Screen.
+
+LEARNER STAGE EXPECTATIONS:
+${getStageEvaluationGuidance(stage)}
 
 ACTUAL SCREEN ISSUES PRESENT IN THE PROTOTYPE:
 ${UX_FRICTION_POINTS.map((p) => `- ${p.label}`).join('\n')}
@@ -325,7 +337,7 @@ Provide:
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a pragmatic Senior Product Designer mentoring a student. Quote the student’s actual text, reward clear prioritization and realistic tradeoffs (such as engineering constraints or data loss risks when removing fields), and stay concise.',
+        `You are a pragmatic Senior Product Designer mentoring a student. ${getStageEvaluationGuidance(stage)} Quote the student’s actual text, reward clear prioritization and realistic tradeoffs (such as engineering constraints or data loss risks when removing fields), and stay concise.`,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       responseMimeType: 'application/json',
       responseSchema: {
@@ -375,7 +387,10 @@ Provide:
   };
 }
 
-export async function evaluateSweSubmissionWithAI(input: SweSubmissionInput): Promise<{
+export async function evaluateSweSubmissionWithAI(
+  input: SweSubmissionInput,
+  stage: CareerStage = 'college'
+): Promise<{
   summary: string;
   rubricFeedback: StructuredFeedbackItem[];
   apiDebuggingHeadline: string;
@@ -389,6 +404,9 @@ export async function evaluateSweSubmissionWithAI(input: SweSubmissionInput): Pr
   ).map((i) => `- ${i.label}`);
 
   const prompt = `Evaluate a learner's Software Engineer debugging experiment on the CampusFest RSVP endpoint & form handler.
+
+LEARNER STAGE EXPECTATIONS:
+${getStageEvaluationGuidance(stage)}
 
 CODE UNDER REVIEW:
 ${SWE_CODE_SNIPPET}
@@ -420,7 +438,7 @@ Provide:
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a pragmatic Staff Software Engineer mentoring a learner. Quote their actual words, check for HTTP 422 structured errors, preserving client state on failure, idempotency keys, and realistic rollout tradeoffs.',
+        `You are a pragmatic Staff Software Engineer mentoring a learner. ${getStageEvaluationGuidance(stage)} Quote their actual words and assess structured errors, preserving client state on failure, idempotency, and rollout tradeoffs at an appropriate level for their stage.`,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       responseMimeType: 'application/json',
       responseSchema: {
@@ -470,7 +488,10 @@ Provide:
   };
 }
 
-export async function evaluatePmSubmissionWithAI(input: PmSubmissionInput): Promise<{
+export async function evaluatePmSubmissionWithAI(
+  input: PmSubmissionInput,
+  stage: CareerStage = 'college'
+): Promise<{
   summary: string;
   rubricFeedback: StructuredFeedbackItem[];
   sprintHeadline: string;
@@ -484,6 +505,9 @@ export async function evaluatePmSubmissionWithAI(input: PmSubmissionInput): Prom
   ).map((i) => `- ${i.label}`);
 
   const prompt = `Evaluate a learner's Product Manager experiment submission for the 48-hour CampusFest Registration Turnaround.
+
+LEARNER STAGE EXPECTATIONS:
+${getStageEvaluationGuidance(stage)}
 
 CANDIDATE INITIATIVES:
 ${PM_INITIATIVES.map((i) => `- ${i.label}`).join('\n')}
@@ -515,7 +539,7 @@ Provide:
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a Principal Product Manager mentoring a student. Reward realistic 48-hour cuts (avoiding multi-week native app rewrites), clear primary + guardrail metrics, and explicit stakeholder tradeoffs.',
+        `You are a Principal Product Manager mentoring a student. ${getStageEvaluationGuidance(stage)} Reward realistic scope, clear primary and guardrail metrics, and explicit stakeholder tradeoffs at a level appropriate for their stage.`,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       responseMimeType: 'application/json',
       responseSchema: {

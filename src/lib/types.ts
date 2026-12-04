@@ -118,6 +118,7 @@ export interface ReflectionInput {
 
 export interface ExperimentAssessment {
   roleId: RoleId;
+  stage?: CareerStage;
   submittedAt: string;
   rawInput:
     | AnalystSubmissionInput

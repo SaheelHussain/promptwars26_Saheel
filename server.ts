@@ -373,10 +373,10 @@ app.post('/api/experiments/analyst/submit', async (req, res) => {
       return;
     }
 
-    const deterministic = evaluateAnalystNumbers(input);
-    const aiEval = await evaluateAnalystSubmissionWithAI(input, deterministic);
-
     const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const deterministic = evaluateAnalystNumbers(input);
+    const aiEval = await evaluateAnalystSubmissionWithAI(input, deterministic, state.stage);
+
     const now = new Date().toISOString();
     const completedIds = Array.from(
       new Set([...state.completedActivityIds, 'da_experiment_funnel'])
@@ -442,6 +442,7 @@ app.post('/api/experiments/analyst/submit', async (req, res) => {
 
     const assessment: ExperimentAssessment = {
       roleId: 'data_analyst',
+      stage: state.stage,
       submittedAt: now,
       rawInput: input,
       deterministicResult: deterministic,
@@ -522,8 +523,8 @@ app.post('/api/experiments/ux/submit', async (req, res) => {
       return;
     }
 
-    const aiEval = await evaluateUxSubmissionWithAI(input);
     const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const aiEval = await evaluateUxSubmissionWithAI(input, state.stage);
     const now = new Date().toISOString();
     const completedIds = Array.from(
       new Set([...state.completedActivityIds, 'ux_experiment_audit'])
@@ -570,6 +571,7 @@ app.post('/api/experiments/ux/submit', async (req, res) => {
 
     const assessment: ExperimentAssessment = {
       roleId: 'ux_designer',
+      stage: state.stage,
       submittedAt: now,
       rawInput: input,
       aiSummary: aiEval.summary,
@@ -648,8 +650,8 @@ app.post('/api/experiments/swe/submit', async (req, res) => {
       return;
     }
 
-    const aiEval = await evaluateSweSubmissionWithAI(input);
     const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const aiEval = await evaluateSweSubmissionWithAI(input, state.stage);
     const now = new Date().toISOString();
     const completedIds = Array.from(
       new Set([...state.completedActivityIds, 'swe_experiment_debug'])
@@ -695,6 +697,7 @@ app.post('/api/experiments/swe/submit', async (req, res) => {
 
     const assessment: ExperimentAssessment = {
       roleId: 'software_engineer',
+      stage: state.stage,
       submittedAt: now,
       rawInput: input,
       aiSummary: aiEval.summary,
@@ -773,8 +776,8 @@ app.post('/api/experiments/pm/submit', async (req, res) => {
       return;
     }
 
-    const aiEval = await evaluatePmSubmissionWithAI(input);
     const state = loadWorkspaceState(getWorkspaceId(req, res));
+    const aiEval = await evaluatePmSubmissionWithAI(input, state.stage);
     const now = new Date().toISOString();
     const completedIds = Array.from(
       new Set([...state.completedActivityIds, 'pm_experiment_turnaround'])
@@ -820,6 +823,7 @@ app.post('/api/experiments/pm/submit', async (req, res) => {
 
     const assessment: ExperimentAssessment = {
       roleId: 'product_manager',
+      stage: state.stage,
       submittedAt: now,
       rawInput: input,
       aiSummary: aiEval.summary,

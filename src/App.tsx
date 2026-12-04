@@ -839,6 +839,7 @@ export default function App() {
 
               {activeView === 'experiments' && (
                 <ExperimentsView
+                  stage={state.stage}
                   activeRole={activeExperimentRole}
                   onSelectRole={setActiveExperimentRole}
                   experiments={state.experiments}

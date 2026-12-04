@@ -8,8 +8,8 @@
     "start": "NODE_ENV=production tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --import tsx --test src/lib/planner.test.ts src/lib/apiRequest.test.ts src/lib/analystCheck.test.ts src/lib/agentChatHistory.test.ts src/lib/careerClarity.test.ts src/server/aiResilience.test.ts src/server/auth.test.ts src/server/server.test.ts",
-    "test:coverage": "node --experimental-test-coverage --import tsx --test src/lib/planner.test.ts src/lib/apiRequest.test.ts src/lib/analystCheck.test.ts src/lib/agentChatHistory.test.ts src/lib/careerClarity.test.ts src/server/aiResilience.test.ts src/server/auth.test.ts src/server/server.test.ts",
+    "test": "node --import tsx --test src/lib/planner.test.ts src/lib/apiRequest.test.ts src/lib/analystCheck.test.ts src/lib/agentChatHistory.test.ts src/lib/careerClarity.test.ts src/lib/stageWorkflows.test.ts src/server/aiResilience.test.ts src/server/auth.test.ts src/server/server.test.ts",
+    "test:coverage": "node --experimental-test-coverage --import tsx --test src/lib/planner.test.ts src/lib/apiRequest.test.ts src/lib/analystCheck.test.ts src/lib/agentChatHistory.test.ts src/lib/careerClarity.test.ts src/lib/stageWorkflows.test.ts src/server/aiResilience.test.ts src/server/auth.test.ts src/server/server.test.ts",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },

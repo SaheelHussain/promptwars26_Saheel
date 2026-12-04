@@ -15,6 +15,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { CAREER_STAGES, ROLES, SKILL_BY_ID } from '../lib/catalog';
+import { getStageWorkflow } from '../lib/stageWorkflows';
 import type { CareerStage, RoleId, ScheduledActivity, WorkspaceState } from '../lib/types';
 import { EVIDENCE_LEVEL_META, SkillEvidenceDetail } from './SkillEvidenceDrawer';
 
@@ -84,6 +85,7 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
     currentPlan.activities.find((a) => a.status === 'active') ?? currentPlan.activities[0];
 
   const stageLabel = CAREER_STAGES.find((s) => s.id === stage)?.label ?? 'College';
+  const stageWorkflow = getStageWorkflow(stage, currentPlan.targetRole);
 
   const handleConstraint = async (params: {
     targetRole?: RoleId;
@@ -279,6 +281,45 @@ export const CareerMapView: React.FC<CareerMapViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Center Column */}
         <div className="lg:col-span-8 space-y-6">
+          <section className="bg-[#141414] border border-white/15 rounded-2xl p-6 space-y-4">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#A0F532]">
+                {stageLabel} · step-by-step workflow
+              </p>
+              <h2 className="font-display text-xl uppercase tracking-tight text-white">
+                {stageWorkflow.experimentTitle}
+              </h2>
+              <p className="text-sm text-zinc-300">{stageWorkflow.goal}</p>
+            </div>
+            <ol className="grid gap-2 sm:grid-cols-2">
+              {stageWorkflow.steps.map((step, index) => (
+                <li
+                  key={step}
+                  className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-[#1A1A1A] p-3 text-xs leading-relaxed text-zinc-200"
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#A0F532] text-[10px] font-bold text-[#0B0B0B]">
+                    {index + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+              <p className="max-w-xl text-xs text-zinc-400">
+                <span className="font-semibold text-zinc-200">Stage goal:</span>{' '}
+                {stageWorkflow.successSignal}
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenExperiment(currentPlan.targetRole)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#A0F532] px-4 py-2 text-xs font-bold text-[#0B0B0B] transition-colors hover:bg-[#b1f952] cursor-pointer"
+              >
+                Open {ROLES[currentPlan.targetRole].shortTitle} experiment
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+
           {/* Next Practical Task Spotlight */}
           {activeTask && (
             <section className="bg-[#A0F532] text-[#0B0B0B] border-2 border-[#0B0B0B] rounded-2xl shadow-[4px_4px_0px_0px_#5A9414] p-6 space-y-4">
