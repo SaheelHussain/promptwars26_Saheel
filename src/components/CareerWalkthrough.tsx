@@ -17,51 +17,51 @@ const SCENE_SECONDS = 10;
 
 const SCENES = [
   {
-    title: 'Start as a guest',
+    title: 'Start with guest access',
     description:
-      'Aarav enters as a guest and explores one connected career workspace without account setup.',
-    previewTitle: 'Explore without signing up',
-    tags: ['Guest access', 'One connected workspace'],
+      'Select Continue as Guest to enter without an account. In Discover, set your career stage, interests, experience and weekly hours, then review role recommendations.',
+    previewTitle: 'Enter and set your starting point',
+    tags: ['Continue as Guest', 'Set your profile', 'Review recommendations'],
     icon: Compass,
   },
   {
-    title: 'Discover through real work',
+    title: 'Try career experiments',
     description:
-      'He shares interests and weekly hours, then compares four career lenses through one real problem.',
-    previewTitle: 'Choose a work sample',
-    tags: ['Data', 'UX', 'Engineering', 'Product'],
+      'Open Experiments, pick Data, UX, Engineering or Product, and complete its CampusFest work sample. Review feedback, then record enjoyment and what felt difficult.',
+    previewTitle: 'Choose a role and do the work',
+    tags: ['Four role samples', 'Feedback', 'Enjoyment reflection'],
     icon: BarChart3,
   },
   {
-    title: 'Try a short experiment',
+    title: 'Follow your learning plan',
     description:
-      'Short role-based tasks reveal the work; feedback and reflection capture skills and enjoyment.',
-    previewTitle: 'Learn by doing',
-    tags: ['Work sample', 'Feedback', 'Reflection'],
-    icon: Compass,
-  },
-  {
-    title: 'Adapt a realistic roadmap',
-    description:
-      'He adjusts role, hours and focus. The roadmap adapts while preserving transferable evidence.',
-    previewTitle: 'Make the plan fit real life',
-    tags: ['Weekly plan', 'Skill gaps', 'What-if changes'],
+      'Open Career Map to choose a destination and follow your ordered plan. Open Learn activities for resources and knowledge checks; submit project deliverables to Showcase.',
+    previewTitle: 'Learn, practise and build proof',
+    tags: ['Career Map', 'Learn & Upskill', 'Build & Showcase'],
     icon: Map,
   },
   {
-    title: 'Build a proof-backed identity',
+    title: 'Adapt your roadmap',
     description:
-      'Assessed skills and real projects form a proof-backed profile, not a keyword-stuffed resume.',
-    previewTitle: 'Show what you can prove',
-    tags: ['Evidence ledger', 'Projects', 'Markdown profile'],
+      'Use What if to change your target role, available hours or plan scope. Compare the revised plan with the original to see retained skills and rescheduled work.',
+    previewTitle: 'See what changes and what carries forward',
+    tags: ['Change role or hours', 'Adjust plan scope', 'Compare plans'],
+    icon: Map,
+  },
+  {
+    title: 'Turn evidence into your identity',
+    description:
+      'In Identity, explore the skill ledger and evidence behind each rating. Generate a profile from completed work, copy it as Markdown, and browse your project showcase.',
+    previewTitle: 'Show skills backed by real work',
+    tags: ['Skill evidence', 'Markdown profile', 'Project showcase'],
     icon: FolderGit2,
   },
   {
-    title: 'Find opportunities and next steps',
+    title: 'Find your next opportunity',
     description:
-      'He finds evidence-matched opportunities, practices selection questions and asks the Career Agent what to do next.',
-    previewTitle: 'Make evidence actionable',
-    tags: ['Opportunity match', 'Selection prep', 'AI Career Agent'],
+      'Filter Opportunities by role to explore sprints, internships and jobs. Check matched skills and gaps, practise selection questions, or ask the AI Career Agent for next steps.',
+    previewTitle: 'Match your evidence to action',
+    tags: ['Opportunities & jobs', 'Selection prep', 'AI Career Agent'],
     icon: Briefcase,
   },
 ] as const;
@@ -141,16 +141,16 @@ export const CareerWalkthrough: React.FC = () => {
     >
       <div className="space-y-1">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#A0F532]">
-          60-second animated walkthrough
+          60-second start-to-finish guide
         </p>
         <h2
           id="career-walkthrough-heading"
           className="font-display text-2xl sm:text-3xl uppercase tracking-tight text-white"
         >
-          See how FORK connects the journey
+          Learn how to use every part of FORK
         </h2>
         <p className="text-sm text-zinc-400">
-          Follow Aarav, a fictional guest learner, from first exploration to evidence-backed next steps.
+          Follow the guest path from your first career exploration to a practical plan, portfolio proof and next opportunities.
         </p>
       </div>
 
@@ -201,8 +201,8 @@ export const CareerWalkthrough: React.FC = () => {
                 A
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">Aarav Mehta</p>
-                <p className="text-xs text-zinc-400">Fictional guest learner</p>
+                <p className="text-sm font-semibold text-white">Guest workspace</p>
+                <p className="text-xs text-zinc-400">A practical example from start to finish</p>
               </div>
             </div>
 
